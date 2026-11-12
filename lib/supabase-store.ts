@@ -53,6 +53,9 @@ type JobRow = {
   alerted_at: string | null;
 };
 
+const LOOKUP_COLUMNS = "id, canonical_url, ats, location, posted_at, posting_key, role_key";
+type JobLookup = Pick<JobRow, "id" | "canonical_url" | "ats" | "location" | "posted_at" | "posting_key" | "role_key">;
+
 function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
@@ -291,38 +294,40 @@ export function createSupabaseStore(): Store {
       }
       if (entries.size === 0) return { insertedIds: [] };
 
-      const byId = new Map<string, JobRow>();
-      const byUrl = new Map<string, JobRow>();
-      for (const chunk of keyChunks([...entries.keys()])) {
-        const { data, error } = await db.from("jobs").select("*").in("id", chunk);
-        fail(error);
-        for (const row of (data ?? []) as JobRow[]) byId.set(row.id, row);
+      // Most jobs a poll sees are already stored and unchanged, and every lookup counts
+      // against the free tier's egress. So lookups read only the matching columns, each
+      // key is asked for only while the job is still unmatched, and source lists are
+      // read only for the few rows that may gain a source.
+      const lookup = async (column: string, values: string[]) => {
+        const rows: JobLookup[] = [];
+        for (const chunk of keyChunks([...new Set(values)])) {
+          const { data, error } = await db.from("jobs").select(LOOKUP_COLUMNS).in(column, chunk);
+          fail(error);
+          rows.push(...((data ?? []) as unknown as JobLookup[]));
+        }
+        return rows;
+      };
+      const all = [...entries.values()];
+      const byId = new Map((await lookup("id", [...entries.keys()])).map((row) => [row.id, row]));
+      let open = all.filter((entry) => !byId.has(entry.id));
+      const byUrl = new Map((await lookup("canonical_url", open.map((entry) => entry.canonical))).map((row) => [row.canonical_url, row]));
+      open = open.filter((entry) => !byUrl.has(entry.canonical));
+      const byPosting = new Map<string, JobLookup>();
+      for (const row of await lookup("posting_key", open.flatMap((entry) => (entry.posting ? [entry.posting] : [])))) {
+        if (row.posting_key) byPosting.set(row.posting_key, row);
       }
-      for (const chunk of keyChunks([...entryByUrl.keys()])) {
-        const { data, error } = await db.from("jobs").select("*").in("canonical_url", chunk);
-        fail(error);
-        for (const row of (data ?? []) as JobRow[]) byUrl.set(row.canonical_url, row);
-      }
-      const byPosting = new Map<string, JobRow>();
-      const postings = [...new Set([...entries.values()].flatMap((entry) => (entry.posting ? [entry.posting] : [])))];
-      for (const chunk of keyChunks(postings)) {
-        const { data, error } = await db.from("jobs").select("*").in("posting_key", chunk);
-        fail(error);
-        for (const row of (data ?? []) as JobRow[]) if (row.posting_key) byPosting.set(row.posting_key, row);
-      }
-      const byRole = new Map<string, JobRow>();
-      const roles = [...new Set([...entries.values()].filter((entry) => entry.draft.looseMatch).map((entry) => entry.role))];
-      for (const chunk of keyChunks(roles)) {
-        const { data, error } = await db.from("jobs").select("*").in("role_key", chunk);
-        fail(error);
-        for (const row of (data ?? []) as JobRow[]) if (row.role_key) byRole.set(row.role_key, row);
+      open = open.filter((entry) => !entry.posting || !byPosting.has(entry.posting));
+      const byRole = new Map<string, JobLookup>();
+      for (const row of await lookup("role_key", open.filter((entry) => entry.draft.looseMatch).map((entry) => entry.role))) {
+        if (row.role_key) byRole.set(row.role_key, row);
       }
 
       const inserts: Record<string, unknown>[] = [];
-      const updates = new Map<string, JobRow>();
-      for (const { id, canonical, posting, role, draft, sources } of entries.values()) {
+      const matched = new Map<string, { row: JobLookup; entries: Entry[] }>();
+      for (const entry of all) {
+        const { id, canonical, posting, role, draft, sources } = entry;
         const prev =
-          updates.get(id) ??
+          (matched.has(id) ? matched.get(id)!.row : undefined) ??
           byId.get(id) ??
           byUrl.get(canonical) ??
           (posting ? byPosting.get(posting) : undefined) ??
@@ -346,42 +351,74 @@ export function createSupabaseStore(): Store {
             posting_key: posting,
             role_key: role,
           });
-          if (posting) byPosting.set(posting, inserts[inserts.length - 1] as unknown as JobRow);
-          byRole.set(role, inserts[inserts.length - 1] as unknown as JobRow);
+          if (posting) byPosting.set(posting, inserts[inserts.length - 1] as unknown as JobLookup);
+          byRole.set(role, inserts[inserts.length - 1] as unknown as JobLookup);
           continue;
         }
-        const base = updates.get(prev.id) ?? prev;
-        // A hand-added job takes the board's details the first time a board lists it.
-        const fromBoard =
-          base.ats === "manual"
-            ? {
-                title: draft.title.trim(),
-                company: draft.company.trim(),
-                title_key: titleCacheKey(draft.title),
-                ats: draft.ats,
-                target_id: draft.targetId,
-                external_id: draft.externalId,
-                posted_at: base.posted_at ?? draft.postedAt,
-                classify_model: null,
-              }
-            : {};
-        updates.set(prev.id, {
-          ...base,
-          ...fromBoard,
-          last_seen_at: now,
-          location: base.location ?? draft.location,
-          posting_key: base.posting_key ?? posting,
-          role_key: base.role_key ?? role,
-          source_urls: sources.reduce(mergeSources, readSources(base.source_urls)),
-        });
+        const group = matched.get(prev.id) ?? { row: prev, entries: [] };
+        group.entries.push(entry);
+        matched.set(prev.id, group);
+      }
+
+      // A stored board job always lists its own URL as a source, so its source list is
+      // read only when a hand-added job is matched or another URL may need adding.
+      const insertById = new Map(inserts.map((row) => [row.id as string, row]));
+      const needSources = [...matched.values()]
+        .filter(({ row, entries: group }) => !insertById.has(row.id) && (row.ats === "manual" || group.some((e) => e.sources.some((s) => s.url !== row.canonical_url))))
+        .map(({ row }) => row.id);
+      const storedSources = new Map<string, SourceUrl[]>();
+      for (const chunk of keyChunks(needSources)) {
+        const { data, error } = await db.from("jobs").select("id, source_urls").in("id", chunk);
+        fail(error);
+        for (const row of (data ?? []) as Pick<JobRow, "id" | "source_urls">[]) storedSources.set(row.id, readSources(row.source_urls));
+      }
+
+      const seenOnly: string[] = [];
+      const changed: { id: string; fields: Record<string, unknown> }[] = [];
+      for (const { row, entries: group } of matched.values()) {
+        const insert = insertById.get(row.id);
+        const state = { ...row };
+        const fields: Record<string, unknown> = {};
+        let sources = insert ? (insert.source_urls as SourceUrl[]) : storedSources.get(row.id);
+        for (const { draft, posting, role, sources: added } of group) {
+          // A hand-added job takes the board's details the first time a board lists it.
+          if (state.ats === "manual") {
+            Object.assign(fields, {
+              title: draft.title.trim(),
+              company: draft.company.trim(),
+              title_key: titleCacheKey(draft.title),
+              ats: draft.ats,
+              target_id: draft.targetId,
+              external_id: draft.externalId,
+              posted_at: state.posted_at ?? draft.postedAt,
+              classify_model: null,
+            });
+            state.ats = draft.ats;
+          }
+          if (state.location === null && draft.location !== null) state.location = fields.location = draft.location;
+          if (state.posting_key === null && posting !== null) state.posting_key = fields.posting_key = posting;
+          if (state.role_key === null) state.role_key = fields.role_key = role;
+          if (sources) {
+            const merged = added.reduce(mergeSources, sources);
+            if (merged !== sources) sources = fields.source_urls = merged;
+          }
+        }
+        if (insert) Object.assign(insert, fields);
+        else if (Object.keys(fields).length > 0) changed.push({ id: row.id, fields: { ...fields, last_seen_at: now } });
+        else seenOnly.push(row.id);
       }
 
       for (const chunk of chunks(inserts, 500)) {
         const { error } = await db.from("jobs").insert(chunk);
         fail(error);
       }
-      for (const chunk of chunks([...updates.values()], 500)) {
-        const { error } = await db.from("jobs").upsert(chunk, { onConflict: "id" });
+      // Sorted so concurrent runs lock rows in the same order.
+      for (const chunk of keyChunks(seenOnly.sort())) {
+        const { error } = await db.from("jobs").update({ last_seen_at: now }).in("id", chunk);
+        fail(error);
+      }
+      for (const { id, fields } of changed) {
+        const { error } = await db.from("jobs").update(fields).eq("id", id);
         fail(error);
       }
       return { insertedIds: inserts.map((row) => row.id as string) };
