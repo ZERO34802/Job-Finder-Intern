@@ -2,8 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { crawlBoards, directoryBoards, hnBoards, ycBoards } from "../lib/discover";
 import { envFloat, envInt, jitteredMs, sleep } from "../lib/jitter";
+import { pullFromSupabase, pushToSupabase } from "../lib/mirror";
 import { pollTargets } from "../lib/poll";
 import { seedStarter } from "../lib/seed";
+import { sqlitePath } from "../lib/sqlite-store";
 import { getStore } from "../lib/store";
 
 function loadEnv(): void {
@@ -64,6 +66,19 @@ async function main(): Promise<void> {
     );
     for (const error of summary.errors) console.error(`${error.targetId}: ${error.error}`);
   };
+
+  // STORE=mirror: poll against the local file (getStore falls back to SQLite), synced
+  // with Supabase before and after. See lib/mirror.ts.
+  if (process.env.STORE === "mirror") {
+    getStore();
+    console.log(await pullFromSupabase(sqlitePath()));
+    try {
+      await once();
+    } finally {
+      console.log(await pushToSupabase(sqlitePath()));
+    }
+    return;
+  }
 
   if (process.argv.includes("--loop")) {
     for (;;) {

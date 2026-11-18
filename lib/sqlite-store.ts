@@ -141,7 +141,11 @@ function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-export function createSqliteStore(file = process.env.SQLITE_PATH || path.join(process.cwd(), "data", "intern-finder.db")): Store {
+export function sqlitePath(): string {
+  return process.env.SQLITE_PATH || path.join(process.cwd(), "data", "intern-finder.db");
+}
+
+export function createSqliteStore(file = sqlitePath()): Store {
   if (file !== ":memory:") mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL");
@@ -353,8 +357,12 @@ export function createSqliteStore(file = process.env.SQLITE_PATH || path.join(pr
         `UPDATE jobs SET title = ?, company = ?, title_key = ?, ats = ?, target_id = ?, external_id = ?,
          posted_at = COALESCE(posted_at, ?), classify_model = NULL WHERE id = ?`,
       );
+      // last_seen_at only decides when an unlisted job is pruned (after weeks), so it is
+      // refreshed at most once a day; otherwise every seen job would be sent to Supabase
+      // on every run in STORE=mirror.
+      const seenBefore = new Date(Date.parse(now) - 24 * 60 * 60 * 1000).toISOString();
       const update = db.prepare(
-        `UPDATE jobs SET last_seen_at = ?, title = ?, location = COALESCE(?, location), source_urls = ?, company = ?,
+        `UPDATE jobs SET last_seen_at = CASE WHEN last_seen_at < ? THEN ? ELSE last_seen_at END, title = ?, location = COALESCE(?, location), source_urls = ?, company = ?,
          posting_key = COALESCE(posting_key, ?), role_key = COALESCE(role_key, ?) WHERE id = ?`,
       );
       for (const draft of jobs) {
@@ -396,7 +404,7 @@ export function createSqliteStore(file = process.env.SQLITE_PATH || path.join(pr
           insertedIds.push(id);
         } else {
           const sources = mergeSources(readSources(prev.source_urls), source);
-          update.run(now, prev.title, prev.location ?? draft.location, JSON.stringify(sources), prev.company, posting, role, prev.id);
+          update.run(seenBefore, now, prev.title, prev.location ?? draft.location, JSON.stringify(sources), prev.company, posting, role, prev.id);
           // A hand-added job takes the board's details the first time a board lists it.
           if (prev.ats === "manual") {
             adoptBoard.run(draft.title.trim(), draft.company.trim(), titleCacheKey(draft.title), draft.ats, draft.targetId, draft.externalId, draft.postedAt, prev.id);

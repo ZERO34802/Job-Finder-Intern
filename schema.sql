@@ -131,3 +131,11 @@ alter table classifications enable row level security;
 alter table applications enable row level security;
 alter table poll_runs enable row level security;
 alter table locations enable row level security;
+
+-- The poller (STORE=mirror) keeps a local copy between runs; after each push it writes a
+-- new marker here, so a lost or outdated local copy is noticed and rebuilt from Supabase.
+create table if not exists sync_state (
+  id integer primary key,
+  value text not null
+);
+alter table sync_state enable row level security;

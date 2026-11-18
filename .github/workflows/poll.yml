@@ -26,15 +26,39 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The poller works on a local database kept between runs and syncs it with Supabase
+      # (lib/mirror.ts). The newest saved copy is restored; if none is found, or it is
+      # older than Supabase, the poller rebuilds it from Supabase.
+      - name: Restore poller database
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: poller-db-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: poller-db-
       - name: Poll
         # Not --force: each board has its own interval (busy boards every run, quiet ones every 6h).
         run: npm run poll
         env:
-          STORE: supabase
+          STORE: mirror
+          SQLITE_PATH: data/poller.db
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      # Saved even after a failed poll: anything not yet pushed is pushed next run.
+      - name: Save poller database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: poller-db-${{ github.run_id }}-${{ github.run_attempt }}
+      # Each run saves a new copy; only the two newest are kept.
+      - name: Drop older database copies
+        if: always()
+        continue-on-error: true
+        run: gh cache list --repo "$GITHUB_REPOSITORY" --key poller-db- --sort created_at --order desc --limit 100 --json id --jq '.[2:][].id' | xargs -r -n1 gh cache delete --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
       # GitHub disables scheduled workflows after 60 days without repo activity.
       # Re-enabling through the API resets that clock without a dummy commit.
       - name: Keepalive
