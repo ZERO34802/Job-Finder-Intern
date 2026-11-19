@@ -82,9 +82,9 @@ function toRemote(table: string, row: Row): Row {
   return { ...row, source_urls: Array.isArray(sources) ? sources : [] };
 }
 
-function readMeta(db: DatabaseSync, name: string): string {
+function readMeta(db: DatabaseSync, name: string): string | null {
   const row = db.prepare("SELECT value FROM sync_meta WHERE name = ?").get(name) as { value: string } | undefined;
-  return row?.value ?? "";
+  return row?.value ?? null;
 }
 
 function writeMeta(db: DatabaseSync, name: string, value: string): void {
@@ -257,7 +257,10 @@ export async function pullFromSupabase(file: string): Promise<string> {
     setup(db);
     const remote = client();
     const marker = await remoteMarker(remote);
-    if (!marker || marker !== readMeta(db, "marker")) return await rebuild(db, remote, marker);
+    // A file that was never built, or whose last push is not the newest one in Supabase.
+    // (Before the first push both markers are empty, so a run cut off before pushing
+    // keeps its work instead of rebuilding again.)
+    if (readMeta(db, "marker") !== marker) return await rebuild(db, remote, marker);
     return await pullChanges(db, remote);
   } finally {
     db.close();

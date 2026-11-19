@@ -169,9 +169,13 @@ async function runPoll(opts: { targetId?: string; force?: boolean }): Promise<Po
   let firstPolls = 0;
   const due = ready.filter((target) => target.lastPolledAt || target.ats === "list" || ++firstPolls <= firstPollCap);
   const gapMs = envInt("POLL_GAP_MS", 1200);
+  // No new board is started after this long, so labelling, alerts and saving finish
+  // inside the workflow's time limit; boards not reached stay due for the next run.
+  const stopAt = Date.now() + envInt("POLL_BUDGET_MINUTES", 30) * 60_000;
   const found: TargetInput[] = [];
   await runPool(buildLanes(due, envInt("POLL_HOST_LANES", 2)), envInt("POLL_CONCURRENCY", 16), async (lane) => {
     for (let i = 0; i < lane.length; i++) {
+      if (Date.now() > stopAt) break;
       if (i > 0) await sleep(jitteredMs(gapMs, 0.5));
       await pollOne(store, lane[i], summary, found);
     }
