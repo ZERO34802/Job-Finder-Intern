@@ -386,6 +386,35 @@ test("a list job and its board posting become one row", async () => {
   assert.equal(jobs[0].sourceUrls.length, 3);
 });
 
+test("a posting listed twice under two urls joins the stored job once", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "intern-finder-"));
+  const store = createSqliteStore(path.join(dir, "test.db"));
+  const draft = (title: string, url: string, ats: "workday" | "list", targetId: string) => ({
+    company: "KLA Corporation",
+    title,
+    location: "Austin, TX",
+    url,
+    ats,
+    targetId,
+    externalId: url,
+    postedAt: null,
+    looseMatch: ats === "list",
+  });
+  const stored = await store.upsertJobs([
+    draft("Software Engineer (AI/ML) Intern", "https://kla.wd1.myworkdayjobs.com/UR/job/Austin-TX/Intern_2642125-1", "workday", "workday:kla"),
+  ]);
+  assert.equal(stored.insertedIds.length, 1);
+  // Simplify's list carried the same posting twice; only the first URL is stored.
+  const fromList = await store.upsertJobs([
+    draft("Software Engineer Intern - AI/ML", "https://kla.wd1.myworkdayjobs.com/UR/job/Austin-TX/Intern_2642125-1", "list", "list:simplify"),
+    draft("Software Engineer Intern - AI/ML", "https://kla.wd1.myworkdayjobs.com/UR/job/Austin-TX/Intern_2642125", "list", "list:simplify"),
+  ]);
+  assert.equal(fromList.insertedIds.length, 0);
+  const jobs = await store.listJobs({ q: "KLA" });
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].sourceUrls.length, 2);
+});
+
 test("old jobs are pruned unless they are tracked", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "intern-finder-"));
   const store = createSqliteStore(path.join(dir, "test.db"));

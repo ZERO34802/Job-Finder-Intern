@@ -365,6 +365,10 @@ export function createSqliteStore(file = sqlitePath()): Store {
         `UPDATE jobs SET last_seen_at = CASE WHEN last_seen_at < ? THEN ? ELSE last_seen_at END, title = ?, location = COALESCE(?, location), source_urls = ?, company = ?,
          posting_key = COALESCE(posting_key, ?), role_key = COALESCE(role_key, ?) WHERE id = ?`,
       );
+      // Drafts in this batch with the same key or URL are one job, as in the Supabase store:
+      // a list can carry one posting twice under two URLs, and only one of them may match
+      // the stored row. Maps each draft's key and URL to the row it was stored as.
+      const batchRow = new Map<string, string>();
       for (const draft of jobs) {
         if (!draft.title.trim()) continue;
         let canonical: string;
@@ -377,7 +381,9 @@ export function createSqliteStore(file = sqlitePath()): Store {
         const id = dedupeKey(draft.company, draft.title, draft.location);
         const posting = postingKey(canonical);
         const role = roleKey(draft.company, draft.title);
+        const earlier = batchRow.get(id) ?? batchRow.get(canonical);
         const prev =
+          (earlier ? (getJobStmt.get(earlier) as JobRow | undefined) : undefined) ??
           (getJobStmt.get(id) as JobRow | undefined) ??
           (getJobByUrl.get(canonical) as JobRow | undefined) ??
           (posting ? (getJobByPosting.get(posting) as JobRow | undefined) : undefined) ??
@@ -402,7 +408,9 @@ export function createSqliteStore(file = sqlitePath()): Store {
             role,
           );
           insertedIds.push(id);
+          batchRow.set(id, id).set(canonical, id);
         } else {
+          batchRow.set(id, prev.id).set(canonical, prev.id);
           const sources = mergeSources(readSources(prev.source_urls), source);
           update.run(seenBefore, now, prev.title, prev.location ?? draft.location, JSON.stringify(sources), prev.company, posting, role, prev.id);
           // A hand-added job takes the board's details the first time a board lists it.
