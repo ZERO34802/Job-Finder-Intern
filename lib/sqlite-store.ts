@@ -252,7 +252,9 @@ export function createSqliteStore(file = sqlitePath()): Store {
   const getJobStmt = db.prepare("SELECT * FROM jobs WHERE id = ?");
   const getJobByUrl = db.prepare("SELECT * FROM jobs WHERE canonical_url = ?");
   const getJobByPosting = db.prepare("SELECT * FROM jobs WHERE posting_key = ? LIMIT 1");
-  const getJobByRole = db.prepare("SELECT * FROM jobs WHERE role_key = ? LIMIT 1");
+  // Same company and title, anywhere: one job, unless both carry different posting ids
+  // (a big company posts one title many times, once per city or team).
+  const getJobByRole = db.prepare("SELECT * FROM jobs WHERE role_key = ? AND (? IS NULL OR posting_key IS NULL) LIMIT 1");
 
   return {
     async listTargets() {
@@ -387,7 +389,7 @@ export function createSqliteStore(file = sqlitePath()): Store {
           (getJobStmt.get(id) as JobRow | undefined) ??
           (getJobByUrl.get(canonical) as JobRow | undefined) ??
           (posting ? (getJobByPosting.get(posting) as JobRow | undefined) : undefined) ??
-          (draft.looseMatch ? (getJobByRole.get(role) as JobRow | undefined) : undefined);
+          (draft.looseMatch ? (getJobByRole.get(role, posting) as JobRow | undefined) : undefined);
         if (!prev) {
           insert.run(
             id,

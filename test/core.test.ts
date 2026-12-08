@@ -415,6 +415,33 @@ test("a posting listed twice under two urls joins the stored job once", async ()
   assert.equal(jobs[0].sourceUrls.length, 2);
 });
 
+test("one title posted again elsewhere under a new posting id is a new job", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "intern-finder-"));
+  const store = createSqliteStore(path.join(dir, "test.db"));
+  const draft = (location: string, url: string, targetId: string) => ({
+    company: "T-Mobile",
+    title: "Software Engineer Intern",
+    location,
+    url,
+    ats: "list" as const,
+    targetId,
+    externalId: url,
+    postedAt: null,
+    looseMatch: true,
+  });
+  const wd = (city: string, req: string) => `https://tmobile.wd1.myworkdayjobs.com/External/job/${city}/Summer-2027-Software-Engineering-Internship_${req}`;
+  const inserted = async (...drafts: ReturnType<typeof draft>[]) => (await store.upsertJobs(drafts)).insertedIds.length;
+  // A short link carries no posting id, so the first board link joins it.
+  assert.equal(await inserted(draft("Overland Park, KS", "https://go.vansh.nyc/Ye", "list:vansh")), 1);
+  assert.equal(await inserted(draft("Overland Park", wd("Overland-Park-Kansas", "REQ380441"), "list:simplify")), 0);
+  // A different posting id in another city is its own opening.
+  assert.equal(await inserted(draft("Atlanta, GA", wd("Atlanta-Georgia", "REQ380650"), "list:simplify")), 1);
+  // A short link still joins an existing job, and the same city and title stay one job.
+  assert.equal(await inserted(draft("Atlanta", "https://go.vansh.nyc/1mC", "list:vansh")), 0);
+  assert.equal(await inserted(draft("Overland Park, KS", wd("Overland-Park-Kansas", "REQ383981"), "list:simplify")), 0);
+  assert.equal((await store.listJobs({ q: "T-Mobile" })).length, 2);
+});
+
 test("old jobs are pruned unless they are tracked", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "intern-finder-"));
   const store = createSqliteStore(path.join(dir, "test.db"));

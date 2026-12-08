@@ -317,10 +317,14 @@ export function createSupabaseStore(): Store {
         if (row.posting_key) byPosting.set(row.posting_key, row);
       }
       open = open.filter((entry) => !entry.posting || !byPosting.has(entry.posting));
-      const byRole = new Map<string, JobLookup>();
+      const byRole = new Map<string, JobLookup[]>();
       for (const row of await lookup("role_key", open.filter((entry) => entry.draft.looseMatch).map((entry) => entry.role))) {
-        if (row.role_key) byRole.set(row.role_key, row);
+        if (row.role_key) byRole.set(row.role_key, [...(byRole.get(row.role_key) ?? []), row]);
       }
+      // Same company and title, anywhere: one job, unless both carry different posting ids
+      // (a big company posts one title many times, once per city or team).
+      const roleMatch = (role: string, posting: string | null) =>
+        byRole.get(role)?.find((row) => !posting || !row.posting_key);
 
       const inserts: Record<string, unknown>[] = [];
       const matched = new Map<string, { row: JobLookup; entries: Entry[] }>();
@@ -331,7 +335,7 @@ export function createSupabaseStore(): Store {
           byId.get(id) ??
           byUrl.get(canonical) ??
           (posting ? byPosting.get(posting) : undefined) ??
-          (draft.looseMatch ? byRole.get(role) : undefined);
+          (draft.looseMatch ? roleMatch(role, posting) : undefined);
         if (!prev) {
           inserts.push({
             id,
@@ -352,7 +356,7 @@ export function createSupabaseStore(): Store {
             role_key: role,
           });
           if (posting) byPosting.set(posting, inserts[inserts.length - 1] as unknown as JobLookup);
-          byRole.set(role, inserts[inserts.length - 1] as unknown as JobLookup);
+          byRole.set(role, [...(byRole.get(role) ?? []), inserts[inserts.length - 1] as unknown as JobLookup]);
           continue;
         }
         const group = matched.get(prev.id) ?? { row: prev, entries: [] };
