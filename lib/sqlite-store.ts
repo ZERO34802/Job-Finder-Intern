@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { canonicalJobUrl, dedupeKey, manualJobId, postingKey, roleKey, titleCacheKey } from "./canonicalize";
+import { canonicalJobUrl, dedupeKey, manualJobId, postingKey, postingSystem, roleKey, titleCacheKey } from "./canonicalize";
 import type {
   Application,
   ApplicationInput,
@@ -253,8 +253,17 @@ export function createSqliteStore(file = sqlitePath()): Store {
   const getJobByUrl = db.prepare("SELECT * FROM jobs WHERE canonical_url = ?");
   const getJobByPosting = db.prepare("SELECT * FROM jobs WHERE posting_key = ? LIMIT 1");
   // Same company and title, anywhere: one job, unless both carry different posting ids
-  // (a big company posts one title many times, once per city or team).
-  const getJobByRole = db.prepare("SELECT * FROM jobs WHERE role_key = ? AND (? IS NULL OR posting_key IS NULL) LIMIT 1");
+  // from the same system (a big company posts one title many times, once per city or
+  // team). Ids from two systems (a list's Workday link, the company's Eightfold site)
+  // can't be compared, so those join.
+  const getJobByRole = db.prepare(
+    "SELECT * FROM jobs WHERE role_key = ? AND (? IS NULL OR posting_key IS NULL OR posting_key NOT LIKE ?) LIMIT 1",
+  );
+  // A board takes over a list's job for its title, once: the job then carries the
+  // board's posting id, so the board's other postings of that title stay their own jobs.
+  const getListJobByRole = db.prepare(
+    "SELECT * FROM jobs WHERE role_key = ? AND target_id LIKE 'list:%' AND (posting_key IS NULL OR posting_key NOT LIKE ?) LIMIT 1",
+  );
 
   return {
     async listTargets() {
@@ -359,6 +368,8 @@ export function createSqliteStore(file = sqlitePath()): Store {
         `UPDATE jobs SET title = ?, company = ?, title_key = ?, ats = ?, target_id = ?, external_id = ?,
          posted_at = COALESCE(posted_at, ?), classify_model = NULL WHERE id = ?`,
       );
+      // A job first found on a list belongs to the board that lists it too.
+      const adoptList = db.prepare("UPDATE jobs SET ats = ?, target_id = ?, external_id = ?, posting_key = COALESCE(?, posting_key) WHERE id = ?");
       // last_seen_at only decides when an unlisted job is pruned (after weeks), so it is
       // refreshed at most once a day; otherwise every seen job would be sent to Supabase
       // on every run in STORE=mirror.
@@ -389,7 +400,11 @@ export function createSqliteStore(file = sqlitePath()): Store {
           (getJobStmt.get(id) as JobRow | undefined) ??
           (getJobByUrl.get(canonical) as JobRow | undefined) ??
           (posting ? (getJobByPosting.get(posting) as JobRow | undefined) : undefined) ??
-          (draft.looseMatch ? (getJobByRole.get(role, posting) as JobRow | undefined) : undefined);
+          (draft.looseMatch
+            ? (getJobByRole.get(role, posting, `${postingSystem(posting)}%`) as JobRow | undefined)
+            : posting
+              ? (getListJobByRole.get(role, `${postingSystem(posting)}%`) as JobRow | undefined)
+              : undefined);
         if (!prev) {
           insert.run(
             id,
@@ -418,6 +433,8 @@ export function createSqliteStore(file = sqlitePath()): Store {
           // A hand-added job takes the board's details the first time a board lists it.
           if (prev.ats === "manual") {
             adoptBoard.run(draft.title.trim(), draft.company.trim(), titleCacheKey(draft.title), draft.ats, draft.targetId, draft.externalId, draft.postedAt, prev.id);
+          } else if (!draft.looseMatch && prev.target_id?.startsWith("list:")) {
+            adoptList.run(draft.ats, draft.targetId, draft.externalId, posting, prev.id);
           }
         }
       }

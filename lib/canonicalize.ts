@@ -77,6 +77,11 @@ export function postingKey(url: string): string | null {
   return null;
 }
 
+// The system a posting id comes from ("wd:", "ef:", ...); ids from two systems can't be compared.
+export function postingSystem(posting: string | null): string {
+  return posting ? posting.slice(0, posting.indexOf(":") + 1) : "";
+}
+
 // Jobs added by hand have no board posting to hash, so their id comes from the link.
 export function manualJobId(canonicalUrl: string): string {
   return createHash("sha256").update(`manual|${canonicalUrl}`).digest("hex").slice(0, 24);

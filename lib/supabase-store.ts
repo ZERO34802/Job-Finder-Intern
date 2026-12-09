@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { canonicalJobUrl, dedupeKey, manualJobId, postingKey, roleKey, titleCacheKey } from "./canonicalize";
+import { canonicalJobUrl, dedupeKey, manualJobId, postingKey, postingSystem, roleKey, titleCacheKey } from "./canonicalize";
 import { normalizeTarget } from "./targets";
 import type {
   Application,
@@ -53,8 +53,8 @@ type JobRow = {
   alerted_at: string | null;
 };
 
-const LOOKUP_COLUMNS = "id, canonical_url, ats, location, posted_at, posting_key, role_key";
-type JobLookup = Pick<JobRow, "id" | "canonical_url" | "ats" | "location" | "posted_at" | "posting_key" | "role_key">;
+const LOOKUP_COLUMNS = "id, canonical_url, ats, target_id, location, posted_at, posting_key, role_key";
+type JobLookup = Pick<JobRow, "id" | "canonical_url" | "ats" | "target_id" | "location" | "posted_at" | "posting_key" | "role_key">;
 
 function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
@@ -270,7 +270,7 @@ export function createSupabaseStore(): Store {
     },
     async upsertJobs(jobs: JobDraft[]) {
       const now = new Date().toISOString();
-      type Entry = { id: string; canonical: string; posting: string | null; role: string; draft: JobDraft; sources: SourceUrl[] };
+      type Entry = { id: string; canonical: string; posting: string | null; role: string; draft: JobDraft; sources: SourceUrl[]; adopts?: boolean };
       const entries = new Map<string, Entry>();
       const entryByUrl = new Map<string, Entry>();
       for (const draft of jobs) {
@@ -318,13 +318,22 @@ export function createSupabaseStore(): Store {
       }
       open = open.filter((entry) => !entry.posting || !byPosting.has(entry.posting));
       const byRole = new Map<string, JobLookup[]>();
-      for (const row of await lookup("role_key", open.filter((entry) => entry.draft.looseMatch).map((entry) => entry.role))) {
+      for (const row of await lookup("role_key", open.filter((entry) => entry.draft.looseMatch || entry.posting).map((entry) => entry.role))) {
         if (row.role_key) byRole.set(row.role_key, [...(byRole.get(row.role_key) ?? []), row]);
       }
       // Same company and title, anywhere: one job, unless both carry different posting ids
-      // (a big company posts one title many times, once per city or team).
-      const roleMatch = (role: string, posting: string | null) =>
-        byRole.get(role)?.find((row) => !posting || !row.posting_key);
+      // from the same system (a big company posts one title many times, once per city or
+      // team). Ids from two systems (a list's Workday link, the company's Eightfold site)
+      // can't be compared, so those join. A board takes over a list's job for its title
+      // once, so the board's other postings of that title stay their own jobs.
+      const otherSystem = (row: JobLookup, posting: string | null) =>
+        !posting || !row.posting_key || postingSystem(row.posting_key) !== postingSystem(posting);
+      const roleMatch = ({ role, posting, draft }: Entry) =>
+        draft.looseMatch
+          ? byRole.get(role)?.find((row) => otherSystem(row, posting))
+          : posting
+            ? byRole.get(role)?.find((row) => row.target_id?.startsWith("list:") && otherSystem(row, posting))
+            : undefined;
 
       const inserts: Record<string, unknown>[] = [];
       const matched = new Map<string, { row: JobLookup; entries: Entry[] }>();
@@ -335,7 +344,12 @@ export function createSupabaseStore(): Store {
           byId.get(id) ??
           byUrl.get(canonical) ??
           (posting ? byPosting.get(posting) : undefined) ??
-          (draft.looseMatch ? roleMatch(role, posting) : undefined);
+          roleMatch(entry);
+        if (prev && !draft.looseMatch && prev.target_id?.startsWith("list:")) {
+          entry.adopts = true;
+          prev.target_id = draft.targetId;
+          if (posting) prev.posting_key = posting;
+        }
         if (!prev) {
           inserts.push({
             id,
@@ -384,7 +398,7 @@ export function createSupabaseStore(): Store {
         const state = { ...row };
         const fields: Record<string, unknown> = {};
         let sources = insert ? (insert.source_urls as SourceUrl[]) : storedSources.get(row.id);
-        for (const { draft, posting, role, sources: added } of group) {
+        for (const { draft, posting, role, sources: added, adopts } of group) {
           // A hand-added job takes the board's details the first time a board lists it.
           if (state.ats === "manual") {
             Object.assign(fields, {
@@ -399,6 +413,8 @@ export function createSupabaseStore(): Store {
             });
             state.ats = draft.ats;
           }
+          // A job first found on a list belongs to the board that lists it too.
+          if (adopts) Object.assign(fields, { ats: draft.ats, target_id: draft.targetId, external_id: draft.externalId, ...(posting ? { posting_key: posting } : {}) });
           if (state.location === null && draft.location !== null) state.location = fields.location = draft.location;
           if (state.posting_key === null && posting !== null) state.posting_key = fields.posting_key = posting;
           if (state.role_key === null) state.role_key = fields.role_key = role;

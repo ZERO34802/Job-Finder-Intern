@@ -442,6 +442,36 @@ test("one title posted again elsewhere under a new posting id is a new job", asy
   assert.equal((await store.listJobs({ q: "T-Mobile" })).length, 2);
 });
 
+test("a company's own site and a list's Workday link for one posting are one job", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "intern-finder-"));
+  const store = createSqliteStore(path.join(dir, "test.db"));
+  const job = (location: string, url: string, targetId: string, list: boolean) => ({
+    company: "NVIDIA",
+    title: "Software Engineering Intern",
+    location,
+    url,
+    ats: list ? ("list" as const) : ("eightfold" as const),
+    targetId,
+    externalId: url,
+    postedAt: null,
+    looseMatch: list,
+  });
+  const ef = (id: string, location: string) => job(location, `https://nvidia.eightfold.ai/careers/job/${id}`, "eightfold:nvidia.eightfold.ai", false);
+  const wd = (req: string, location: string) =>
+    job(location, `https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Software-Engineering-Intern_${req}`, "list:simplify", true);
+  const inserted = async (...drafts: ReturnType<typeof job>[]) => (await store.upsertJobs(drafts)).insertedIds.length;
+  // The list has it first; the company's site then takes over that job, and its second
+  // posting of the same title is a job of its own.
+  assert.equal(await inserted(wd("JR1001", "Santa Clara, CA")), 1);
+  assert.equal(await inserted(ef("733000000001", "US, CA, Santa Clara"), ef("733000000002", "US, TX, Austin")), 1);
+  assert.equal(await inserted(ef("733000000001", "US, CA, Santa Clara"), ef("733000000002", "US, TX, Austin")), 0);
+  assert.equal(await inserted(wd("JR1001", "Santa Clara, CA")), 0);
+  // The company's site has it first; a list's Workday link for it joins.
+  assert.equal(await inserted(ef("733000000003", "US, WA, Redmond")), 1);
+  assert.equal(await inserted(wd("JR1002", "Redmond, WA")), 0);
+  assert.equal((await store.listJobs({ q: "NVIDIA" })).length, 3);
+});
+
 test("old jobs are pruned unless they are tracked", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "intern-finder-"));
   const store = createSqliteStore(path.join(dir, "test.db"));

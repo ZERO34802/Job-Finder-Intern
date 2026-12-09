@@ -41,8 +41,10 @@ function postedRecently(postedAt: string | null): boolean {
 // into a few sequential lanes; each Workday tenant is its own host and lane.
 function hostKey(target: Target): string {
   if (target.ats === "workday" || target.ats === "oracle") return `${target.ats}:${target.workdayHost}`;
-  // Each list and each Eightfold site is its own host.
-  if (target.ats === "list" || target.ats === "eightfold") return `${target.ats}:${target.boardToken}`;
+  // Each list is its own host. Eightfold limits requests across all the sites it hosts,
+  // so its sites take turns in one lane.
+  if (target.ats === "list") return `list:${target.boardToken}`;
+  if (target.ats === "eightfold") return "eightfold:all";
   return target.ats;
 }
 

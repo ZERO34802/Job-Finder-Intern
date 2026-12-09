@@ -204,7 +204,10 @@ function eightfoldJob(host: string, job: EightfoldPosition): RemoteJob | null {
 }
 
 // Eightfold sites (Netflix, Qualcomm, ...) serve an older jobs API, or a newer "PCSX"
-// one that needs the company's domain and pages 10 results at a time.
+// one that needs the company's domain and pages 10 results at a time. PCSX answers 429
+// to more than a few pages a minute, so it is asked for US postings, newest first, and
+// paging stops at postings older than a month.
+const EIGHTFOLD_PAGE_DAYS = 30;
 export async function fetchEightfold(host: string): Promise<RemoteJob[]> {
   const base = `https://${host}/api`;
   try {
@@ -216,15 +219,17 @@ export async function fetchEightfold(host: string): Promise<RemoteJob[]> {
   }
   const labels = host.split(".");
   const domain = host.endsWith(".eightfold.ai") ? `${labels[0]}.com` : labels.slice(-2).join(".");
+  const cutoff = Date.now() / 1000 - EIGHTFOLD_PAGE_DAYS * 24 * 60 * 60;
   const jobs: RemoteJob[] = [];
-  for (let start = 0; start < 200; start += 10) {
+  for (let start = 0; start < 400; start += 10) {
     const page = await fetchJson<{ data?: { positions?: EightfoldPosition[]; count?: number } }>(
-      `${base}/pcsx/search?domain=${encodeURIComponent(domain)}&query=intern&location=&start=${start}`,
+      `${base}/pcsx/search?domain=${encodeURIComponent(domain)}&query=intern&location=United%20States&sort_by=timestamp&start=${start}`,
     );
     const positions = page.data?.positions ?? [];
     jobs.push(...positions.flatMap((job) => eightfoldJob(host, job) ?? []));
-    if (positions.length < 10 || start + 10 >= (page.data?.count ?? 0)) break;
-    await sleep(jitteredMs(600, 0.3));
+    const last = positions.at(-1);
+    if (positions.length < 10 || start + 10 >= (page.data?.count ?? 0) || (last?.t_create ?? last?.postedTs ?? 0) < cutoff) break;
+    await sleep(jitteredMs(4000, 0.2));
   }
   return jobs;
 }
