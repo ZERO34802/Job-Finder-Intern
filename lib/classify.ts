@@ -126,13 +126,36 @@ const US_WORD_RE =
 const NON_US_RE =
   /\b(canada|toronto|vancouver|montreal|ottawa|waterloo|calgary|mexico|brazil|s[aã]o paulo|london|united kingdom|uk|england|scotland|ireland|dublin|france|paris|germany|berlin|munich|netherlands|amsterdam|spain|madrid|barcelona|italy|milan|switzerland|zurich|sweden|stockholm|poland|warsaw|krakow|india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|gurgaon|gurugram|noida|chennai|singapore|japan|tokyo|korea|seoul|china|beijing|shanghai|shenzhen|hong kong|taiwan|taipei|australia|sydney|melbourne|israel|tel aviv|uae|dubai|emea|apac|europe|latam|philippines|manila|vietnam|argentina|buenos aires|colombia|bogot[aá]|chile|costa rica|romania|bucharest|portugal|lisbon|denmark|copenhagen|norway|oslo|finland|helsinki|belgium|brussels|austria|vienna|czech|prague|hungary|budapest|greece|athens|turkey|istanbul|egypt|cairo|nigeria|lagos|kenya|nairobi|south africa|new zealand|auckland)\b/i;
 
+// US towns that share a name with a foreign city above, by the states they are in. Only
+// these pairs count as the US: the same names also come with foreign region codes that
+// look like states ("Amsterdam, NH" is Noord-Holland, "Barcelona, CT" is Catalonia).
+const US_TWINS: Record<string, string> = {
+  melbourne: "FL|Florida",
+  dublin: "OH|CA|VA|GA|PA|TX|Ohio|California|Virginia|Georgia|Pennsylvania|Texas",
+  vienna: "VA|WV|Virginia|West Virginia",
+  waterloo: "IA|WI|NE|NY|Iowa|Wisconsin|Nebraska|New York",
+  vancouver: "WA|Washington",
+  milan: "IL|TN|MI|OH|NY|Illinois|Tennessee|Michigan|Ohio|New York",
+  athens: "GA|OH|AL|TN|TX|Georgia|Ohio|Alabama|Tennessee|Texas",
+  london: "KY|OH|CT|Kentucky|Ohio|Connecticut",
+  paris: "TX|TN|KY|IL|Texas|Tennessee|Kentucky|Illinois",
+  berlin: "CT|NH|MD|WI|PA|NJ|VT|Connecticut|New Hampshire|Maryland|Wisconsin|Pennsylvania|New Jersey|Vermont",
+  warsaw: "IN|NY|VA|MO|NC|Indiana|New York|Virginia|Missouri|North Carolina",
+  ottawa: "IL|KS|Illinois|Kansas",
+  amsterdam: "NY|New York",
+};
+const US_TWIN_RE = new RegExp(
+  [...Object.entries(US_TWINS).map(([city, states]) => `\\b${city}\\s*,\\s*(${states})\\b`), "\\bnew (mexico|england)\\b"].join("|"),
+  "i",
+);
+
 // True if any listed place is in the US, false if every place is outside it, null if unclear.
 export function ruleUs(location: string | null): boolean | null {
   if (!location?.trim()) return null;
   const parts = location.split(/;|\||\/|\n| or /).map((part) => part.trim()).filter(Boolean);
   let allForeign = parts.length > 0;
   for (const part of parts) {
-    const foreign = NON_US_RE.test(part);
+    const foreign = NON_US_RE.test(part) && !US_TWIN_RE.test(part);
     if (!foreign && (US_CODE_RE.test(part) || US_UPPER_RE.test(part) || US_WORD_RE.test(part))) return true;
     if (!foreign) allForeign = false;
   }

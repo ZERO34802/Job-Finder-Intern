@@ -251,6 +251,14 @@ test("locations sort into US, abroad, and unclear", () => {
   assert.equal(ruleUs("Product Manager Intern (2027) - London, UK"), false);
   assert.equal(ruleUs("Software Engineer Intern (2027) - Austin, TX"), true);
   assert.equal(ruleUs("Software Engineer, Intern"), null);
+  // US towns named after foreign cities are in the US; the same city with a foreign
+  // region code ("Amsterdam, NH" for Noord-Holland, "Barcelona, CT" for Catalonia) is not.
+  for (const place of ["Melbourne, FL", "Vienna, VA", "Dublin, OH", "Dublin, California", "Waterloo, IA", "West Milan, IL", "Athens, GA", "New London, CT", "Vancouver, WA", "Paris, TX", "Warsaw, IN", "Albuquerque, New Mexico", "Dublin, OH; Toronto, ON"]) {
+    assert.equal(ruleUs(place), true, place);
+  }
+  for (const place of ["Amsterdam, NH", "Madrid, MD, Spain", "Barcelona, CT", "Berlin, DE", "Milano, MI, Italy", "Waterloo, ON, CA", "Melbourne, VIC", "Dublin, Ireland", "Mexico City, Mexico"]) {
+    assert.equal(ruleUs(place), false, place);
+  }
 });
 
 test("a match needs intern, target family, right season, degree, and the US", () => {
