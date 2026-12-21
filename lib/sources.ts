@@ -331,23 +331,19 @@ export async function fetchWorkable(): Promise<RemoteJob[]> {
   return [...jobs.values()];
 }
 
-type RipplingJob = { id?: string; name?: string; url?: string; locations?: Array<{ name?: string }> };
+type RipplingJob = { uuid?: string; name?: string; url?: string; workLocation?: { label?: string } };
 
-// Rippling's board API has no posting dates, so these jobs are dated by when they are first seen.
+// Rippling's board pages and their API sit behind a Cloudflare bot check since Dec 2026;
+// the API Rippling offers for showing a board on a company's own site does not, and
+// lists the whole board in one response with the same job links. It has no posting
+// dates, so these jobs are dated by when they are first seen.
 export async function fetchRippling(slug: string): Promise<RemoteJob[]> {
-  const jobs: RemoteJob[] = [];
-  for (let page = 0; page < 40; page++) {
-    const data = await fetchJson<{ items?: RipplingJob[]; totalPages?: number }>(
-      `https://ats.rippling.com/api/v2/board/${encodeURIComponent(slug)}/jobs?page=${page}&pageSize=50`,
-    );
-    for (const job of data.items ?? []) {
-      if (!job.id || !job.name || !job.url) continue;
-      const places = (job.locations ?? []).flatMap((place) => (place.name ? [place.name] : []));
-      jobs.push({ externalId: job.id, title: job.name.trim(), url: job.url, location: places.length ? places.join("; ") : null, postedAt: null });
-    }
-    if (page + 1 >= (data.totalPages ?? 0)) break;
-  }
-  return jobs;
+  const data = await fetchJson<RipplingJob[]>(`https://api.rippling.com/platform/api/ats/v1/board/${encodeURIComponent(slug)}/jobs`);
+  return (Array.isArray(data) ? data : []).flatMap((job) =>
+    job.uuid && job.name && job.url
+      ? [{ externalId: job.uuid, title: job.name.trim(), url: job.url, location: job.workLocation?.label?.trim() || null, postedAt: null }]
+      : [],
+  );
 }
 
 type BreezyJob = {
