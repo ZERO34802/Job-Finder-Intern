@@ -1,0 +1,33 @@
+name: Sitemap probe (one-off test)
+
+# Runs once when the probe is pushed; separate from the poller and its database.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sitemap-probe/**"
+      - ".github/workflows/sitemap-probe.yml"
+
+concurrency:
+  group: sitemap-probe
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Probe
+        run: npx tsx scripts/sitemap-probe/probe.mts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

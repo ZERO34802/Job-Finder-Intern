@@ -1,0 +1,362 @@
+[
+ {
+  "id": "workday:avav",
+  "company": "AeroVironment",
+  "host": "avav.wd1.myworkdayjobs.com",
+  "site": "avav"
+ },
+ {
+  "id": "workday:amgen",
+  "company": "Amgen",
+  "host": "amgen.wd1.myworkdayjobs.com",
+  "site": "careers"
+ },
+ {
+  "id": "workday:analogdevices",
+  "company": "Analog Devices",
+  "host": "analogdevices.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:amat",
+  "company": "Applied Materials",
+  "host": "amat.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:bah",
+  "company": "Booz Allen",
+  "host": "bah.wd1.myworkdayjobs.com",
+  "site": "bah_jobs"
+ },
+ {
+  "id": "workday:caci",
+  "company": "CACI",
+  "host": "caci.wd1.myworkdayjobs.com",
+  "site": "external"
+ },
+ {
+  "id": "workday:entegris",
+  "company": "Entegris",
+  "host": "entegris.wd1.myworkdayjobs.com",
+  "site": "entegriscareers"
+ },
+ {
+  "id": "workday:genpt",
+  "company": "Genuine Parts Company",
+  "host": "genpt.wd1.myworkdayjobs.com",
+  "site": "Careers"
+ },
+ {
+  "id": "workday:globalfoundries",
+  "company": "GlobalFoundries",
+  "host": "globalfoundries.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:gaig",
+  "company": "Great American Insurance Company",
+  "host": "gaig.wd1.myworkdayjobs.com",
+  "site": "GAIG_External"
+ },
+ {
+  "id": "workday:highmarkhealth",
+  "company": "Highmark Health",
+  "host": "highmarkhealth.wd1.myworkdayjobs.com",
+  "site": "highmark"
+ },
+ {
+  "id": "workday:jmfamily",
+  "company": "JM Family",
+  "host": "jmfamily.wd1.myworkdayjobs.com",
+  "site": "jmfamily_external"
+ },
+ {
+  "id": "workday:kla",
+  "company": "KLA Corporation",
+  "host": "kla.wd1.myworkdayjobs.com",
+  "site": "search"
+ },
+ {
+  "id": "workday:marvell",
+  "company": "Marvell",
+  "host": "marvell.wd1.myworkdayjobs.com",
+  "site": "MarvellCareers2"
+ },
+ {
+  "id": "workday:micron",
+  "company": "Micron Technology",
+  "host": "micron.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:ngc",
+  "company": "Northrop Grumman",
+  "host": "ngc.wd1.myworkdayjobs.com",
+  "site": "Northrop_Grumman_External_Site"
+ },
+ {
+  "id": "workday:rockwellautomation",
+  "company": "Rockwell Automation",
+  "host": "rockwellautomation.wd1.myworkdayjobs.com",
+  "site": "External-Rockwell-Automation-Early-Careers"
+ },
+ {
+  "id": "workday:snc",
+  "company": "Sierra Nevada Corporation",
+  "host": "snc.wd1.myworkdayjobs.com",
+  "site": "snc_external_career_site"
+ },
+ {
+  "id": "workday:tmobile",
+  "company": "T-Mobile",
+  "host": "tmobile.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:ttc",
+  "company": "The Toro Company",
+  "host": "ttc.wd1.myworkdayjobs.com",
+  "site": "Toro_External_Careers"
+ },
+ {
+  "id": "workday:abb",
+  "company": "ABB",
+  "host": "abb.wd3.myworkdayjobs.com",
+  "site": "external_career_page"
+ },
+ {
+  "id": "workday:asml",
+  "company": "ASML",
+  "host": "asml.wd3.myworkdayjobs.com",
+  "site": "asmlext1"
+ },
+ {
+  "id": "workday:astrazeneca",
+  "company": "AstraZeneca",
+  "host": "astrazeneca.wd3.myworkdayjobs.com",
+  "site": "Careers"
+ },
+ {
+  "id": "workday:barclays",
+  "company": "Barclays",
+  "host": "barclays.wd3.myworkdayjobs.com",
+  "site": "External_Career_Site_Barclays"
+ },
+ {
+  "id": "workday:brevanhoward",
+  "company": "Brevan Howard",
+  "host": "brevanhoward.wd3.myworkdayjobs.com",
+  "site": "bh_externalcareers"
+ },
+ {
+  "id": "workday:criteo",
+  "company": "Criteo",
+  "host": "criteo.wd3.myworkdayjobs.com",
+  "site": "Criteo_Career_Site"
+ },
+ {
+  "id": "workday:freseniusmedicalcare",
+  "company": "Fresenius Medical Care",
+  "host": "freseniusmedicalcare.wd3.myworkdayjobs.com",
+  "site": "fme"
+ },
+ {
+  "id": "workday:roche",
+  "company": "Genentech",
+  "host": "roche.wd3.myworkdayjobs.com",
+  "site": "ROG-A2O-GENE"
+ },
+ {
+  "id": "workday:gtsgbu",
+  "company": "Hitachi",
+  "host": "gtsgbu.wd3.myworkdayjobs.com",
+  "site": "Careers"
+ },
+ {
+  "id": "workday:magna",
+  "company": "Magna International",
+  "host": "magna.wd3.myworkdayjobs.com",
+  "site": "Magna"
+ },
+ {
+  "id": "workday:manulife",
+  "company": "Manulife Financial",
+  "host": "manulife.wd3.myworkdayjobs.com",
+  "site": "MFCJH_Jobs"
+ },
+ {
+  "id": "workday:alliance",
+  "company": "Nissan Global",
+  "host": "alliance.wd3.myworkdayjobs.com",
+  "site": "nissanjobs"
+ },
+ {
+  "id": "workday:pwc",
+  "company": "PricewaterhouseCoopers (PwC)",
+  "host": "pwc.wd3.myworkdayjobs.com",
+  "site": "US_Entry_Level_Careers"
+ },
+ {
+  "id": "workday:rollsroyce",
+  "company": "Rolls-Royce",
+  "host": "rollsroyce.wd3.myworkdayjobs.com",
+  "site": "Intern_Graduate"
+ },
+ {
+  "id": "workday:sec",
+  "company": "Samsung",
+  "host": "sec.wd3.myworkdayjobs.com",
+  "site": "Samsung_Careers"
+ },
+ {
+  "id": "workday:sanofi",
+  "company": "Sanofi",
+  "host": "sanofi.wd3.myworkdayjobs.com",
+  "site": "SanofiCareers"
+ },
+ {
+  "id": "workday:td",
+  "company": "TD Bank",
+  "host": "td.wd3.myworkdayjobs.com",
+  "site": "TD_Bank_Careers"
+ },
+ {
+  "id": "workday:trumpf",
+  "company": "TRUMPF",
+  "host": "trumpf.wd3.myworkdayjobs.com",
+  "site": "TRUMPF_Students"
+ },
+ {
+  "id": "workday:valeo",
+  "company": "Valeo",
+  "host": "valeo.wd3.myworkdayjobs.com",
+  "site": "valeo_jobs"
+ },
+ {
+  "id": "workday:veoliauki",
+  "company": "Veolia",
+  "host": "veoliauki.wd3.myworkdayjobs.com",
+  "site": "VESCareers"
+ },
+ {
+  "id": "workday:adobe",
+  "company": "Adobe",
+  "host": "adobe.wd5.myworkdayjobs.com",
+  "site": "external_experienced"
+ },
+ {
+  "id": "workday:aoins",
+  "company": "Auto-Owners Insurance",
+  "host": "aoins.wd5.myworkdayjobs.com",
+  "site": "AutoOwners"
+ },
+ {
+  "id": "workday:bristolmyerssquibb",
+  "company": "Bristol Myers Squibb",
+  "host": "bristolmyerssquibb.wd5.myworkdayjobs.com",
+  "site": "bms"
+ },
+ {
+  "id": "workday:centene",
+  "company": "Centene",
+  "host": "centene.wd5.myworkdayjobs.com",
+  "site": "Centene_External"
+ },
+ {
+  "id": "workday:cigna",
+  "company": "Cigna Group",
+  "host": "cigna.wd5.myworkdayjobs.com",
+  "site": "cignacareers"
+ },
+ {
+  "id": "workday:cisco",
+  "company": "Cisco",
+  "host": "cisco.wd5.myworkdayjobs.com",
+  "site": "cisco_careers"
+ },
+ {
+  "id": "workday:cbrands",
+  "company": "Constellation Brands",
+  "host": "cbrands.wd5.myworkdayjobs.com",
+  "site": "CBI_External_Careers"
+ },
+ {
+  "id": "workday:gevernova",
+  "company": "GE Vernova",
+  "host": "gevernova.wd5.myworkdayjobs.com",
+  "site": "only_confidential_executive_recruiting"
+ },
+ {
+  "id": "workday:generalmotors",
+  "company": "General Motors",
+  "host": "generalmotors.wd5.myworkdayjobs.com",
+  "site": "Careers_GM"
+ },
+ {
+  "id": "workday:hp",
+  "company": "HP Inc.",
+  "host": "hp.wd5.myworkdayjobs.com",
+  "site": "EXTEU-AC-CareerSite"
+ },
+ {
+  "id": "workday:hpe",
+  "company": "Hewlett Packard Enterprise",
+  "host": "hpe.wd5.myworkdayjobs.com",
+  "site": "jobsathpe"
+ },
+ {
+  "id": "workday:itw",
+  "company": "Illinois Tool Works",
+  "host": "itw.wd5.myworkdayjobs.com",
+  "site": "external"
+ },
+ {
+  "id": "workday:jabil",
+  "company": "Jabil",
+  "host": "jabil.wd5.myworkdayjobs.com",
+  "site": "Jabil_Careers"
+ },
+ {
+  "id": "workday:leidos",
+  "company": "Leidos",
+  "host": "leidos.wd5.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:ilitch",
+  "company": "Little Caesars Enterprises",
+  "host": "ilitch.wd5.myworkdayjobs.com",
+  "site": "lc"
+ },
+ {
+  "id": "workday:motorolasolutions",
+  "company": "Motorola Solutions",
+  "host": "motorolasolutions.wd5.myworkdayjobs.com",
+  "site": "Careers"
+ },
+ {
+  "id": "workday:oshkoshcorporation",
+  "company": "Oshkosh",
+  "host": "oshkoshcorporation.wd5.myworkdayjobs.com",
+  "site": "Oshkosh"
+ },
+ {
+  "id": "workday:globalhr",
+  "company": "RTX",
+  "host": "globalhr.wd5.myworkdayjobs.com",
+  "site": "rec_rtx_ext_gateway"
+ },
+ {
+  "id": "workday:rb",
+  "company": "The Federal Reserve System",
+  "host": "rb.wd5.myworkdayjobs.com",
+  "site": "FRS"
+ },
+ {
+  "id": "workday:visa",
+  "company": "Visa",
+  "host": "visa.wd5.myworkdayjobs.com",
+  "site": "Visa"
+ }
+]
