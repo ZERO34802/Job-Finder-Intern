@@ -6,6 +6,7 @@ import test from "node:test";
 import { canonicalJobUrl, companyKey, dedupeKey, postingKey, titleCacheKey } from "../lib/canonicalize";
 import { evaluate, evaluateJobs, withRules, isCandidateTitle, ruleClassify, ruleDegree, ruleSeason, ruleUs } from "../lib/classify";
 import { parseCsv } from "../lib/csv";
+import { retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
 import { boardFromUrl, fetchWorkable, parseCsvListings, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
@@ -757,6 +758,7 @@ test("workable keeps the pages it read when it starts refusing, and fails if it 
   const jobs = await fetchWorkable();
   assert.deepEqual(jobs.map((job) => job.externalId), ["a"]);
   assert.equal(calls, 3); // page 1, page 2, one retry of page 2, then stop
+  assert.deepEqual(retryStats.get("jobs.workable.com"), { retried: 1, recovered: 0 });
 
   calls = 1;
   await assert.rejects(fetchWorkable(), /429/);
