@@ -304,6 +304,7 @@ type WorkableJob = {
 
 // Workable's public job search covers every company on Workable, so it is one source rather
 // than a board per company. It ranks by relevance, not date, so every page is read.
+// Pages are read slowly; if Workable starts refusing, the pages already read are kept.
 export async function fetchWorkable(): Promise<RemoteJob[]> {
   const jobs = new Map<string, RemoteJob>();
   for (const query of ["intern", "internship", "co-op"]) {
@@ -311,7 +312,14 @@ export async function fetchWorkable(): Promise<RemoteJob[]> {
     for (let page = 0; page < 60; page++) {
       const params = new URLSearchParams({ query, location: "United States" });
       if (token) params.set("pageToken", token);
-      const data = await fetchJson<{ jobs?: WorkableJob[]; nextPageToken?: string | null }>(`https://jobs.workable.com/api/v1/jobs?${params}`);
+      let data: { jobs?: WorkableJob[]; nextPageToken?: string | null };
+      try {
+        data = await fetchJson(`https://jobs.workable.com/api/v1/jobs?${params}`);
+      } catch (err) {
+        const refused = err instanceof SourceError && (err.status === 429 || err.status === 503 || err.status === undefined);
+        if (refused && jobs.size > 0) return [...jobs.values()];
+        throw err;
+      }
       for (const job of data.jobs ?? []) {
         if (!job.id || !job.title || !job.url) continue;
         jobs.set(job.id, {
@@ -325,7 +333,7 @@ export async function fetchWorkable(): Promise<RemoteJob[]> {
       }
       token = data.nextPageToken ?? undefined;
       if (!token || !data.jobs?.length) break;
-      await sleep(jitteredMs(500, 0.3));
+      await sleep(jitteredMs(3000, 0.2));
     }
   }
   return [...jobs.values()];

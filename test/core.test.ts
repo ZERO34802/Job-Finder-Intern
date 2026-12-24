@@ -8,7 +8,7 @@ import { evaluate, evaluateJobs, withRules, isCandidateTitle, ruleClassify, rule
 import { parseCsv } from "../lib/csv";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
-import { boardFromUrl, parseCsvListings, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
+import { boardFromUrl, fetchWorkable, parseCsvListings, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
 import { boardFromCrawlLine, boardsFromDirectory, boardsFromHnComment, boardsFromYc } from "../lib/discover";
 import { importTargets, seedStarter } from "../lib/seed";
 import { normalizeTarget } from "../lib/targets";
@@ -744,4 +744,20 @@ test("yc jobs pages are read and internships keep an intern title", () => {
     { name: "Quiet", slug: "quiet", status: "Active", isHiring: false },
   ]);
   assert.deepEqual(boards.map((b) => normalizeTarget(b).id), ["yc:acme"]);
+});
+
+test("workable keeps the pages it read when it starts refusing, and fails if it refuses at once", async (t) => {
+  t.mock.method(globalThis, "setTimeout", (fn: () => void) => { fn(); return 0; });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ jobs: [{ id: "a", title: "Software Intern", url: "https://apply.workable.com/x/j/a" }], nextPageToken: "p2" }));
+    return new Response("slow down", { status: 429 });
+  });
+  const jobs = await fetchWorkable();
+  assert.deepEqual(jobs.map((job) => job.externalId), ["a"]);
+  assert.equal(calls, 3); // page 1, page 2, one retry of page 2, then stop
+
+  calls = 1;
+  await assert.rejects(fetchWorkable(), /429/);
 });
