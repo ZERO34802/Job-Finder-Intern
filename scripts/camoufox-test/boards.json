@@ -34,5 +34,53 @@
   "company": "Leidos",
   "host": "leidos.wd5.myworkdayjobs.com",
   "site": "External"
+ },
+ {
+  "id": "workday:bah",
+  "company": "Booz Allen",
+  "host": "bah.wd1.myworkdayjobs.com",
+  "site": "bah_jobs"
+ },
+ {
+  "id": "workday:micron",
+  "company": "Micron Technology",
+  "host": "micron.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:ngc",
+  "company": "Northrop Grumman",
+  "host": "ngc.wd1.myworkdayjobs.com",
+  "site": "Northrop_Grumman_External_Site"
+ },
+ {
+  "id": "workday:roche",
+  "company": "Genentech",
+  "host": "roche.wd3.myworkdayjobs.com",
+  "site": "ROG-A2O-GENE"
+ },
+ {
+  "id": "workday:generalmotors",
+  "company": "General Motors",
+  "host": "generalmotors.wd5.myworkdayjobs.com",
+  "site": "Careers_GM"
+ },
+ {
+  "id": "workday:globalhr",
+  "company": "RTX",
+  "host": "globalhr.wd5.myworkdayjobs.com",
+  "site": "rec_rtx_ext_gateway"
+ },
+ {
+  "id": "workday:acushnetgolf",
+  "company": "Acushnet Holdings",
+  "host": "acushnetgolf.wd12.myworkdayjobs.com",
+  "site": "ACU"
+ },
+ {
+  "id": "workday:greyco",
+  "company": "Greystone",
+  "host": "greyco.wd108.myworkdayjobs.com",
+  "site": "GTI"
  }
 ]
