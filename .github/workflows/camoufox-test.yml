@@ -1,0 +1,30 @@
+name: Camoufox test (one-off diagnostic)
+
+# Runs once when the test is pushed; separate from the poller and its database.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/camoufox-test/**"
+      - ".github/workflows/camoufox-test.yml"
+
+concurrency:
+  group: camoufox-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: pip install -U "camoufox[geoip]" && python -m camoufox fetch
+      - name: Test
+        run: python scripts/camoufox-test/test.py

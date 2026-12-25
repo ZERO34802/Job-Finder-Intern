@@ -1,0 +1,38 @@
+[
+ {
+  "id": "workday:kla",
+  "company": "KLA Corporation",
+  "host": "kla.wd1.myworkdayjobs.com",
+  "site": "search"
+ },
+ {
+  "id": "workday:tmobile",
+  "company": "T-Mobile",
+  "host": "tmobile.wd1.myworkdayjobs.com",
+  "site": "External"
+ },
+ {
+  "id": "workday:asml",
+  "company": "ASML",
+  "host": "asml.wd3.myworkdayjobs.com",
+  "site": "asmlext1"
+ },
+ {
+  "id": "workday:cisco",
+  "company": "Cisco",
+  "host": "cisco.wd5.myworkdayjobs.com",
+  "site": "cisco_careers"
+ },
+ {
+  "id": "workday:hpe",
+  "company": "Hewlett Packard Enterprise",
+  "host": "hpe.wd5.myworkdayjobs.com",
+  "site": "jobsathpe"
+ },
+ {
+  "id": "workday:leidos",
+  "company": "Leidos",
+  "host": "leidos.wd5.myworkdayjobs.com",
+  "site": "External"
+ }
+]
