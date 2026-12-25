@@ -49,7 +49,7 @@ function curl(url: string, method: string, headers: Headers, body: string | unde
   });
 }
 
-// Boards that curl is refused on (403) are read through Camoufox, a stealth Firefox run by
+// Boards that curl is refused on (403/429/503) are read through Camoufox, a stealth Firefox run by
 // lib/browser_fetch.py. From GitHub runners, Dec 25: curl read 28 of 60 refused-or-not boards,
 // Camoufox 58 of 60, ~9s each. One browser serves the whole run; it starts on first need.
 // Where Camoufox isn't installed (local runs) the refusal stands, as before.
@@ -106,7 +106,8 @@ async function send(url: string, init: RequestInit | undefined, headers: Headers
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? init.body : undefined;
     const res = await curl(url, method, headers, body);
-    if (res.status !== 403 || browserBroken) return res;
+    // Cloudflare's refusals show up as 429/503 (Dec 25 run: ~420 retried, ~60 recovered) and sometimes 403.
+    if (![403, 429, 503].includes(res.status) || browserBroken) return res;
     // Requests go through the browser one at a time.
     const run = browserQueue.then(async () => {
       browserStats.used++;
