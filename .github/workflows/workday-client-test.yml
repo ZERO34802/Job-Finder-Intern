@@ -1,0 +1,30 @@
+name: Workday client test (one-off diagnostic)
+
+# Runs once when the test is pushed; separate from the poller and its database.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/workday-client-test/**"
+      - ".github/workflows/workday-client-test.yml"
+
+concurrency:
+  group: workday-client-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Test
+        run: npx tsx scripts/workday-client-test/test.mts
