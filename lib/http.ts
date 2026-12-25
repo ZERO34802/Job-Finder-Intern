@@ -1,4 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
+import { join } from "node:path";
+import type { Readable, Writable } from "node:stream";
+import { createInterface } from "node:readline";
 import { jitteredMs, sleep } from "./jitter";
 
 export class SourceError extends Error {
@@ -46,8 +49,80 @@ function curl(url: string, method: string, headers: Headers, body: string | unde
   });
 }
 
+// Boards that curl is refused on (403) are read through Camoufox, a stealth Firefox run by
+// lib/browser_fetch.py. From GitHub runners, Dec 25: curl read 28 of 60 refused-or-not boards,
+// Camoufox 58 of 60, ~9s each. One browser serves the whole run; it starts on first need.
+// Where Camoufox isn't installed (local runs) the refusal stands, as before.
+export const browserStats = { used: 0, ok: 0 };
+type Pending = { resolve: (r: { status: number; text: string }) => void; reject: (e: Error) => void };
+let browser: { child: ChildProcessByStdio<Writable, Readable, null>; pending: Map<number, Pending>; ready: Promise<void> } | null = null;
+let browserBroken = false;
+let nextId = 1;
+let browserQueue: Promise<unknown> = Promise.resolve();
+
+function startBrowser() {
+  const child = spawn("python3", [join(process.cwd(), "lib", "browser_fetch.py")], { stdio: ["pipe", "pipe", "inherit"] });
+  const pending = new Map<number, Pending>();
+  const fail = (e: Error) => {
+    browserBroken = true;
+    for (const p of pending.values()) p.reject(e);
+    pending.clear();
+  };
+  let onReady: () => void;
+  const ready = new Promise<void>((resolve, reject) => {
+    onReady = resolve;
+    child.on("error", (e) => (fail(new SourceError(`browser fallback unavailable: ${e.message}`)), reject(e)));
+    child.on("exit", () => (fail(new SourceError("browser fallback exited")), reject(new Error("exited"))));
+  });
+  ready.catch(() => {});
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const msg = JSON.parse(line);
+    if (msg.ready) return onReady();
+    const p = pending.get(msg.id);
+    if (!p) return;
+    pending.delete(msg.id);
+    if (msg.error) p.reject(new SourceError(`browser fallback failed: ${msg.error}`));
+    else p.resolve({ status: msg.status, text: msg.text });
+  });
+  return { child, pending, ready };
+}
+
+async function viaBrowser(url: string, method: string, headers: Headers, body: string | undefined): Promise<{ status: number; text: string }> {
+  const b = (browser ??= startBrowser());
+  await Promise.race([b.ready, sleep(120_000).then(() => Promise.reject(new SourceError("browser fallback did not start")))]);
+  const id = nextId++;
+  const reply = new Promise<{ status: number; text: string }>((resolve, reject) => b.pending.set(id, { resolve, reject }));
+  b.child.stdin.write(JSON.stringify({ id, url, method, headers: Object.fromEntries(headers), body }) + "\n");
+  return reply;
+}
+
+export function closeBrowser(): void {
+  browser?.child.kill();
+  browser = null;
+}
+
 async function send(url: string, init: RequestInit | undefined, headers: Headers): Promise<{ status: number; text: string }> {
-  if (viaCurl(url)) return curl(url, init?.method ?? "GET", headers, typeof init?.body === "string" ? init.body : undefined);
+  if (viaCurl(url)) {
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? init.body : undefined;
+    const res = await curl(url, method, headers, body);
+    if (res.status !== 403 || browserBroken) return res;
+    // Requests go through the browser one at a time.
+    const run = browserQueue.then(async () => {
+      browserStats.used++;
+      try {
+        const viaB = await viaBrowser(url, method, headers, body);
+        if (viaB.status >= 200 && viaB.status <= 299) browserStats.ok++;
+        return viaB;
+      } catch (err) {
+        console.error(`browser fallback: ${err instanceof Error ? err.message : err}`);
+        browserBroken = true;
+        return res;
+      }
+    });
+    browserQueue = run.catch(() => {});
+    return run;
+  }
   const res = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(25_000) });
   return { status: res.status, text: await res.text() };
 }
