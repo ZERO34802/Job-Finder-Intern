@@ -1,8 +1,9 @@
 // One-off diagnostic, not part of the poller: from a GitHub runner, send each Workday board the
-// poller's exact request once through Node's fetch and once through node:https, and record
+// poller's exact request once through each HTTP client (Node's fetch, node:https, curl), and record
 // what comes back. One request every ~5s, no retries. Results are printed as run notices.
 import { readFileSync } from "node:fs";
 import { request } from "node:https";
+import { execFileSync } from "node:child_process";
 
 type Board = { company: string; host: string; site: string };
 const boards: Board[] = JSON.parse(readFileSync(new URL("./boards.json", import.meta.url), "utf8"));
@@ -36,17 +37,28 @@ function viaHttps(url: string): Promise<Result> {
   });
 }
 
+function viaCurl(url: string): Result {
+  const out = execFileSync("curl", ["-s", "-X", "POST", "-A", UA, "-H", "accept: application/json", "-H", "content-type: application/json", "--data", BODY, "--max-time", "25", "-D", "-", url], { encoding: "utf8" });
+  const split = out.indexOf("\r\n\r\n");
+  const head = out.slice(0, split).split("\r\n");
+  const body = out.slice(split + 4);
+  const h = (name: string) => head.find((l) => l.toLowerCase().startsWith(name + ":"))?.slice(name.length + 1).trim() ?? null;
+  return { status: Number(head[0].split(" ")[1]), type: h("content-type"), cf: h("cf-mitigated"), server: h("server"), retryAfter: h("retry-after"), start: body.slice(0, 100) };
+}
+
+const CLIENTS = (process.env.CLIENTS ?? "fetch,https,curl").split(",") as ("fetch" | "https" | "curl")[];
 const results: Record<string, unknown>[] = [];
 for (const board of boards) {
   const url = `https://${board.host}/wday/cxs/${board.host.split(".")[0]}/${board.site}/jobs`;
   const row: Record<string, unknown> = { company: board.company, cluster: board.host.split(".")[1] };
   // Alternate which client goes first, so neither always gets the "fresh" request.
-  const order = results.length % 2 === 0 ? (["fetch", "https"] as const) : (["https", "fetch"] as const);
+  const shift = results.length % CLIENTS.length;
+  const order = [...CLIENTS.slice(shift), ...CLIENTS.slice(0, shift)];
   for (const client of order) {
     await sleep(4000 + Math.random() * 2000);
     try {
-      const r = client === "fetch" ? await viaFetch(url) : await viaHttps(url);
-      row[client] = { ...r, start: r.start.trimStart().startsWith("{") ? "JSON" : r.start.replace(/\s+/g, " ").slice(0, 60) };
+      const r = client === "fetch" ? await viaFetch(url) : client === "https" ? await viaHttps(url) : viaCurl(url);
+      row[client] = `${r.status} ${r.cf === "challenge" ? "challenge" : r.start.trimStart().startsWith("{") ? "JSON" : (r.type ?? "").split(";")[0]} ${r.server ?? ""}`;
     } catch (err) {
       row[client] = { error: String(err).slice(0, 80) };
     }
@@ -54,5 +66,5 @@ for (const board of boards) {
   results.push(row);
 }
 console.log(JSON.stringify(results));
-const text = results.map((r) => JSON.stringify(r)).join("\n");
-console.log(`::notice title=Workday client test::${text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
+// One short notice per board; long notices get cut off.
+results.forEach((r, i) => console.log(`::notice title=Workday client test ${i + 1}::${JSON.stringify(r)}`));
