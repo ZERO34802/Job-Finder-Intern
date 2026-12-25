@@ -89,14 +89,19 @@ export async function fetchWorkday(host: string, tenant: string, site: string): 
   const seen = new Map<string, RemoteJob>();
   for (const searchText of queries) {
     for (let offset = 0; offset < 60; offset += 20) {
-      const data = await fetchJson<{ jobPostings?: WorkdayPosting[] }>(
-        `https://${host}/wday/cxs/${encodeURIComponent(tenant)}/${encodeURIComponent(site)}/jobs`,
-        {
+      let data: { jobPostings?: WorkdayPosting[] };
+      try {
+        data = await fetchJson(`https://${host}/wday/cxs/${encodeURIComponent(tenant)}/${encodeURIComponent(site)}/jobs`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ appliedFacets: {}, limit: 20, offset, searchText }),
-        },
-      );
+        });
+      } catch (err) {
+        // Cloudflare challenges some requests at random; keep the pages already read and
+        // stop asking. A board refused at once still counts as a failure.
+        if (err instanceof SourceError && err.status === 429 && seen.size > 0) return [...seen.values()];
+        throw err;
+      }
       const postings = data.jobPostings ?? [];
       for (const job of postings) {
         if (!job.title || !job.externalPath) continue;

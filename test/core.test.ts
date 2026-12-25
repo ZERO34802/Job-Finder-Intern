@@ -6,7 +6,7 @@ import test from "node:test";
 import { canonicalJobUrl, companyKey, dedupeKey, postingKey, titleCacheKey } from "../lib/canonicalize";
 import { evaluate, evaluateJobs, withRules, isCandidateTitle, ruleClassify, ruleDegree, ruleSeason, ruleUs } from "../lib/classify";
 import { parseCsv } from "../lib/csv";
-import { retryStats } from "../lib/http";
+import { parseCurlOutput, retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
 import { boardFromUrl, fetchWorkable, parseCsvListings, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
@@ -762,4 +762,9 @@ test("workable keeps the pages it read when it starts refusing, and fails if it 
 
   calls = 1;
   await assert.rejects(fetchWorkable(), /429/);
+});
+
+test("curl output splits into body and status", () => {
+  assert.deepEqual(parseCurlOutput('{"total":1}\n200'), { status: 200, text: '{"total":1}' });
+  assert.deepEqual(parseCurlOutput("<html>\nline\n</html>\n429"), { status: 429, text: "<html>\nline\n</html>" });
 });
