@@ -26,21 +26,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Workday boards that curl is refused on are read through Camoufox (lib/browser_fetch.py).
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: lib/browser_requirements.txt
-      - run: pip install -r lib/browser_requirements.txt
-      - run: sudo apt-get update && sudo apt-get install -y xvfb
-      - uses: actions/cache@v4
-        id: camoufox
-        with:
-          path: ~/.cache/camoufox
-          key: camoufox-${{ hashFiles('lib/browser_requirements.txt') }}
-      - if: steps.camoufox.outputs.cache-hit != 'true'
-        run: python -m camoufox fetch
+      # Workday requests go through curl-impersonate, which looks like Chrome to Cloudflare
+      # (lib/http.ts). If the download fails, the poll still runs, with plain curl.
+      - name: Install curl-impersonate
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/curl-impersonate"
+          curl -fsSL https://github.com/lexiforest/curl-impersonate/releases/download/v2.5.0/curl-impersonate-v2.5.0.x86_64-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP/curl-impersonate"
+          "$RUNNER_TEMP/curl-impersonate/curl_chrome154" -sS -o /dev/null -w "%{http_code}\n" https://www.google.com
+          echo "WORKDAY_CURL=$RUNNER_TEMP/curl-impersonate/curl_chrome154" >> "$GITHUB_ENV"
       # The poller works on a local database kept between runs and syncs it with Supabase
       # (lib/mirror.ts). The newest saved copy is restored; if none is found, or it is
       # older than Supabase, the poller rebuilds it from Supabase.

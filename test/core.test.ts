@@ -6,7 +6,7 @@ import test from "node:test";
 import { canonicalJobUrl, companyKey, dedupeKey, postingKey, titleCacheKey } from "../lib/canonicalize";
 import { evaluate, evaluateJobs, withRules, isCandidateTitle, ruleClassify, ruleDegree, ruleSeason, ruleUs } from "../lib/classify";
 import { parseCsv } from "../lib/csv";
-import { parseCurlOutput, retryStats } from "../lib/http";
+import { csrfFromJar, parseCurlOutput, retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
 import { boardFromUrl, fetchWorkable, parseCsvListings, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
@@ -767,4 +767,10 @@ test("workable keeps the pages it read when it starts refusing, and fails if it 
 test("curl output splits into body and status", () => {
   assert.deepEqual(parseCurlOutput('{"total":1}\n200'), { status: 200, text: '{"total":1}' });
   assert.deepEqual(parseCurlOutput("<html>\nline\n</html>\n429"), { status: 429, text: "<html>\nline\n</html>" });
+});
+
+test("the CSRF token is read from curl's cookie jar", () => {
+  const jar = "# Netscape HTTP Cookie File\n#HttpOnly_.myworkdayjobs.com\tTRUE\t/\tTRUE\t0\tPLAY_SESSION\tabc\nkla.wd1.myworkdayjobs.com\tFALSE\t/\tTRUE\t0\tCALYPSO_CSRF_TOKEN\ttok-123\n";
+  assert.equal(csrfFromJar(jar), "tok-123");
+  assert.equal(csrfFromJar("# Netscape HTTP Cookie File\n"), null);
 });

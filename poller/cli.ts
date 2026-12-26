@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { crawlBoards, directoryBoards, hnBoards, ycBoards } from "../lib/discover";
-import { browserStats, closeBrowser, retryStats } from "../lib/http";
+import { retryStats, workdayClient } from "../lib/http";
 import { envFloat, envInt, jitteredMs, sleep } from "../lib/jitter";
 import { pullFromSupabase, pushToSupabase } from "../lib/mirror";
 import { pollTargets } from "../lib/poll";
@@ -68,8 +68,7 @@ async function main(): Promise<void> {
     for (const error of summary.errors) console.error(`${error.targetId}: ${error.error}`);
     // A notice shows on the run page, and anyone can read it through the API.
     if (process.env.GITHUB_ACTIONS && retryStats.size > 0) console.log(`::notice title=Retries::${JSON.stringify(Object.fromEntries(retryStats))}`);
-    if (process.env.GITHUB_ACTIONS && browserStats.used > 0) console.log(`::notice title=Browser fallback::${JSON.stringify(browserStats)}`);
-    closeBrowser();
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Workday client::${workdayClient}`);
   };
 
   // STORE=mirror: poll against the local file (getStore falls back to SQLite), synced
@@ -98,6 +97,5 @@ async function main(): Promise<void> {
 
 main().catch((err) => {
   console.error(err instanceof Error ? err.message : err);
-  closeBrowser();
   process.exit(1);
 });

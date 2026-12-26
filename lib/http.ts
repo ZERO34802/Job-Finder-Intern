@@ -1,7 +1,7 @@
-import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
+import { execFile } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Readable, Writable } from "node:stream";
-import { createInterface } from "node:readline";
 import { jitteredMs, sleep } from "./jitter";
 
 export class SourceError extends Error {
@@ -36,93 +36,77 @@ export function parseCurlOutput(out: string): { status: number; text: string } {
   return { status: Number(out.slice(cut + 1)), text: out.slice(0, cut) };
 }
 
-function curl(url: string, method: string, headers: Headers, body: string | undefined): Promise<{ status: number; text: string }> {
-  const args = ["-sS", "-X", method, "--max-time", "25", "-w", "\n%{http_code}"];
+function curl(url: string, method: string, headers: Headers, body: string | undefined, extra: string[] = [], bin = "curl"): Promise<{ status: number; text: string }> {
+  const args = ["-sS", "-X", method, "--max-time", "25", "-w", "\n%{http_code}", ...extra];
   headers.forEach((value, key) => args.push("-H", `${key}: ${value}`));
   if (body !== undefined) args.push("--data-binary", body);
   args.push(url);
   return new Promise((resolve, reject) => {
-    execFile("curl", args, { maxBuffer: 20 * 1024 * 1024 }, (err, stdout) => {
-      if (err) reject(new SourceError(`curl failed for ${url}: ${String(err.message).split("\n")[0]}`));
+    execFile(bin, args, { maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) reject(new SourceError(`curl failed for ${url}: ${stderr.trim().split("\n")[0] || `exit ${err.code}`}`));
       else resolve(parseCurlOutput(stdout));
     });
   });
 }
 
-// Boards that curl is refused on (403/429/503) are read through Camoufox, a stealth Firefox run by
-// lib/browser_fetch.py. From GitHub runners, Dec 25: curl read 28 of 60 refused-or-not boards,
-// Camoufox 58 of 60, ~9s each. One browser serves the whole run; it starts on first need.
-// Where Camoufox isn't installed (local runs) the refusal stands, as before.
-export const browserStats = { used: 0, ok: 0 };
-type Pending = { resolve: (r: { status: number; text: string }) => void; reject: (e: Error) => void };
-let browser: { child: ChildProcessByStdio<Writable, Readable, null>; pending: Map<number, Pending>; ready: Promise<void> } | null = null;
-let browserBroken = false;
-let nextId = 1;
-let browserQueue: Promise<unknown> = Promise.resolve();
+// Where curl-impersonate is installed (WORKDAY_CURL, the path of a wrapper such as curl_chrome154;
+// not CURL_IMPERSONATE, which curl-impersonate itself reads as a browser name), Workday requests
+// look like Chrome's and come "warm": the board's own page is opened once per run and its cookies
+// sent with every API call, with the Origin, Referer and CSRF header the page's scripts send.
+// From GitHub runners, Dec 25, 70 boards, 2 requests each: plain curl 19/140, impersonated cold
+// 74/140 and 110/140 (two runs), impersonated warm 129/140. Without it (local runs) Workday goes
+// through plain curl as before.
+const impersonate = process.env.WORKDAY_CURL && existsSync(process.env.WORKDAY_CURL) ? process.env.WORKDAY_CURL : null;
+export const workdayClient = impersonate ? "curl-impersonate (warm)" : "curl";
+const jarDir = impersonate ? mkdtempSync(join(tmpdir(), "intern-finder-jars-")) : "";
+const warmed = new Map<string, Promise<string>>();
 
-function startBrowser() {
-  const child = spawn("python3", [join(process.cwd(), "lib", "browser_fetch.py")], { stdio: ["pipe", "pipe", "inherit"] });
-  const pending = new Map<number, Pending>();
-  const fail = (e: Error) => {
-    browserBroken = true;
-    for (const p of pending.values()) p.reject(e);
-    pending.clear();
-  };
-  let onReady: () => void;
-  const ready = new Promise<void>((resolve, reject) => {
-    onReady = resolve;
-    child.on("error", (e) => (fail(new SourceError(`browser fallback unavailable: ${e.message}`)), reject(e)));
-    child.on("exit", () => (fail(new SourceError("browser fallback exited")), reject(new Error("exited"))));
-  });
-  ready.catch(() => {});
-  createInterface({ input: child.stdout }).on("line", (line) => {
-    const msg = JSON.parse(line);
-    if (msg.ready) return onReady();
-    const p = pending.get(msg.id);
-    if (!p) return;
-    pending.delete(msg.id);
-    if (msg.error) p.reject(new SourceError(`browser fallback failed: ${msg.error}`));
-    else p.resolve({ status: msg.status, text: msg.text });
-  });
-  return { child, pending, ready };
+// Workday puts its CSRF token in a cookie; the page sends it back as a header.
+// curl's cookie jar: one cookie per line, tab-separated, name and value last.
+export function csrfFromJar(jar: string): string | null {
+  for (const line of jar.split("\n")) {
+    const cols = line.split("\t");
+    if (cols.length >= 7 && cols[5] === "CALYPSO_CSRF_TOKEN") return cols[6].trim();
+  }
+  return null;
 }
 
-async function viaBrowser(url: string, method: string, headers: Headers, body: string | undefined): Promise<{ status: number; text: string }> {
-  const b = (browser ??= startBrowser());
-  await Promise.race([b.ready, sleep(120_000).then(() => Promise.reject(new SourceError("browser fallback did not start")))]);
-  const id = nextId++;
-  const reply = new Promise<{ status: number; text: string }>((resolve, reject) => b.pending.set(id, { resolve, reject }));
-  b.child.stdin.write(JSON.stringify({ id, url, method, headers: Object.fromEntries(headers), body }) + "\n");
-  return reply;
+function warmUp(host: string, site: string): Promise<string> {
+  const key = `${host}/${site}`;
+  let jar = warmed.get(key);
+  if (!jar) {
+    const path = join(jarDir, key.replace(/[^a-zA-Z0-9.-]/g, "_"));
+    // A failed page load still leaves a usable (empty) jar; the API call then goes cold.
+    jar = curl(`https://${key}`, "GET", new Headers(), undefined, ["-L", "-c", path], impersonate!).then(() => path, () => path);
+    warmed.set(key, jar);
+  }
+  return jar;
 }
 
-export function closeBrowser(): void {
-  browser?.child.kill();
-  browser = null;
+async function curlWarm(url: string, method: string, headers: Headers, body: string | undefined): Promise<{ status: number; text: string }> {
+  const { hostname, pathname } = new URL(url);
+  const site = pathname.split("/")[4]; // /wday/cxs/<tenant>/<site>/...
+  const sent = new Headers(headers);
+  sent.delete("user-agent"); // the wrapper sends Chrome's; ours would give it away
+  const extra: string[] = [];
+  if (pathname.startsWith("/wday/cxs/") && site) {
+    const jar = await warmUp(hostname, site);
+    const origin = `https://${hostname}`;
+    sent.set("origin", origin);
+    sent.set("referer", `${origin}/${site}`);
+    const csrf = existsSync(jar) ? csrfFromJar(readFileSync(jar, "utf8")) : null;
+    if (csrf) sent.set("x-calypso-csrf-token", csrf);
+    extra.push("-b", jar, "-c", jar);
+  }
+  return curl(url, method, sent, body, extra, impersonate!);
 }
 
 async function send(url: string, init: RequestInit | undefined, headers: Headers): Promise<{ status: number; text: string }> {
   if (viaCurl(url)) {
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? init.body : undefined;
-    const res = await curl(url, method, headers, body);
-    // Cloudflare's refusals show up as 429/503 (Dec 25 run: ~420 retried, ~60 recovered) and sometimes 403.
-    if (![403, 429, 503].includes(res.status) || browserBroken) return res;
-    // Requests go through the browser one at a time.
-    const run = browserQueue.then(async () => {
-      browserStats.used++;
-      try {
-        const viaB = await viaBrowser(url, method, headers, body);
-        if (viaB.status >= 200 && viaB.status <= 299) browserStats.ok++;
-        return viaB;
-      } catch (err) {
-        console.error(`browser fallback: ${err instanceof Error ? err.message : err}`);
-        browserBroken = true;
-        return res;
-      }
-    });
-    browserQueue = run.catch(() => {});
-    return run;
+    if (!impersonate) return curl(url, method, headers, body);
+    return curlWarm(url, method, headers, body);
   }
   const res = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(25_000) });
   return { status: res.status, text: await res.text() };
