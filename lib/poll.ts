@@ -17,6 +17,7 @@ export type PollSummary = {
   classified: number;
   alerted: number;
   errors: { targetId: string; error: string }[];
+  workday: { polled: number; failed: string[] };
 };
 
 let inFlight: Promise<PollSummary> | null = null;
@@ -37,10 +38,17 @@ function postedRecently(postedAt: string | null): boolean {
   return Number.isFinite(at) && Date.now() - at < RECENT_POST_MS;
 }
 
+// Workday tenants each have their own host, but hundreds share one server (wd1, wd5, ...)
+// and Cloudflare limits requests to it, so boards are grouped by that server.
+export function workdayShard(host: string | null): string {
+  return /(?:^|\.)(wd\d+)\./.exec(host ?? "")?.[1] ?? host ?? "";
+}
+
 // Boards on a shared API host (all Greenhouse boards hit one host) are split
-// into a few sequential lanes; each Workday tenant is its own host and lane.
+// into a few sequential lanes; each Oracle tenant is its own host and lane.
 function hostKey(target: Target): string {
-  if (target.ats === "workday" || target.ats === "oracle") return `${target.ats}:${target.workdayHost}`;
+  if (target.ats === "workday") return `workday:${workdayShard(target.workdayHost)}`;
+  if (target.ats === "oracle") return `oracle:${target.workdayHost}`;
   // Each list is its own host. Eightfold limits requests across all the sites it hosts,
   // so its sites take turns in one lane.
   if (target.ats === "list") return `list:${target.boardToken}`;
@@ -53,7 +61,7 @@ function hostKey(target: Target): string {
 const HOT_MINUTES = 25;
 const QUIET_MINUTES = 120;
 
-export function buildLanes(targets: Target[], lanesPerSharedHost: number): Target[][] {
+export function buildLanes(targets: Target[], lanesPerSharedHost: number, lanesPerWorkdayShard = 4): Target[][] {
   const groups = new Map<string, Target[]>();
   for (const target of targets) {
     const key = hostKey(target);
@@ -61,7 +69,8 @@ export function buildLanes(targets: Target[], lanesPerSharedHost: number): Targe
   }
   const lanes: Target[][] = [];
   for (const [key, group] of groups) {
-    const count = key.includes(":") ? 1 : Math.max(1, Math.min(lanesPerSharedHost, group.length));
+    const limit = key.startsWith("workday:") ? lanesPerWorkdayShard : key.includes(":") ? 1 : lanesPerSharedHost;
+    const count = Math.max(1, Math.min(limit, group.length));
     const split: Target[][] = Array.from({ length: count }, () => []);
     group.forEach((target, i) => split[i % count].push(target));
     lanes.push(...split);
@@ -80,6 +89,7 @@ async function runPool<T>(items: T[], size: number, work: (item: T) => Promise<v
 
 async function pollOne(store: Store, target: Target, summary: PollSummary, found: TargetInput[]): Promise<void> {
   summary.targets++;
+  if (target.ats === "workday") summary.workday.polled++;
   const startedAt = new Date().toISOString();
   try {
     let remote: RemoteJob[];
@@ -117,9 +127,11 @@ async function pollOne(store: Store, target: Target, summary: PollSummary, found
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     summary.errors.push({ targetId: target.id, error: message });
+    if (target.ats === "workday") summary.workday.failed.push(target.workdayHost ?? target.id);
     // Bookkeeping for a failed board must not stop the other boards from being polled.
     try {
-      await store.touchTarget(target.id, "error", message.slice(0, 500), QUIET_MINUTES);
+      // Most failures are refusals that pass by the next run, so the board is due again then.
+      await store.touchTarget(target.id, "error", message.slice(0, 500), HOT_MINUTES);
       // A board that is gone or a bad link guessed from a list (Workday answers 422) is switched off.
       if (err instanceof SourceError && (err.status === 404 || err.status === 422)) {
         await store.setTargetEnabled(target.id, false);
@@ -149,6 +161,7 @@ async function runPoll(opts: { targetId?: string; force?: boolean }): Promise<Po
     classified: 0,
     alerted: 0,
     errors: [],
+    workday: { polled: 0, failed: [] },
   };
   // Lists, the single-company career sites and the Workable search are always present as targets.
   await store.addTargets([
@@ -175,7 +188,7 @@ async function runPoll(opts: { targetId?: string; force?: boolean }): Promise<Po
   // inside the workflow's time limit; boards not reached stay due for the next run.
   const stopAt = Date.now() + envInt("POLL_BUDGET_MINUTES", 30) * 60_000;
   const found: TargetInput[] = [];
-  await runPool(buildLanes(due, envInt("POLL_HOST_LANES", 2)), envInt("POLL_CONCURRENCY", 16), async (lane) => {
+  await runPool(buildLanes(due, envInt("POLL_HOST_LANES", 2), envInt("POLL_WORKDAY_LANES", 4)), envInt("POLL_CONCURRENCY", 16), async (lane) => {
     for (let i = 0; i < lane.length; i++) {
       if (Date.now() > stopAt) break;
       if (i > 0) await sleep(jitteredMs(gapMs, 0.5));

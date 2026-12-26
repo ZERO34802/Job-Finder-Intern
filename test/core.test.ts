@@ -181,6 +181,9 @@ test("lanes split shared hosts and keep each workday tenant alone", () => {
   );
   assert.equal(lanes.length, 5);
   assert.deepEqual(lanes.map((lane) => lane.map((t) => t.id).join("")).sort(), ["ac", "b", "d", "e", "f"]);
+  // Tenants on one Workday server share at most the given number of lanes.
+  const wd1 = ["g", "h", "i", "j", "k", "l"].map((id) => make(id, "workday", `${id}.wd1.myworkdayjobs.com`));
+  assert.deepEqual(buildLanes(wd1, 2, 4).map((lane) => lane.map((t) => t.id).join("")).sort(), ["gk", "hl", "i", "j"]);
 });
 
 test("quiet drafts are stored as already alerted and a good poll sets last_ok_at", async () => {

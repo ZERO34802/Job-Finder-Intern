@@ -69,6 +69,7 @@ async function main(): Promise<void> {
     // A notice shows on the run page, and anyone can read it through the API.
     if (process.env.GITHUB_ACTIONS && retryStats.size > 0) console.log(`::notice title=Retries::${JSON.stringify(Object.fromEntries(retryStats))}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Workday client::${workdayClient}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Workday failures::${JSON.stringify(summary.workday)}`);
   };
 
   // STORE=mirror: poll against the local file (getStore falls back to SQLite), synced
