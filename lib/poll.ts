@@ -60,6 +60,9 @@ function hostKey(target: Target): string {
 // 25 rather than 30 so a slightly early cron run still counts the board as due.
 const HOT_MINUTES = 25;
 const QUIET_MINUTES = 120;
+// YC refuses most requests from GitHub's runners, and few YC startups post internships,
+// so a YC company without intern postings is checked every 6 hours.
+const YC_QUIET_MINUTES = 360;
 
 export function buildLanes(targets: Target[], lanesPerSharedHost: number, lanesPerWorkdayShard = 4): Target[][] {
   const groups = new Map<string, Target[]>();
@@ -112,7 +115,8 @@ async function pollOne(store: Store, target: Target, summary: PollSummary, found
     summary.jobsSeen += drafts.length;
     summary.candidates += candidates.length;
     summary.jobsNew += result.insertedIds.length;
-    await store.touchTarget(target.id, "ok", null, list || candidates.length > 0 ? HOT_MINUTES : QUIET_MINUTES);
+    const quiet = target.ats === "yc" ? YC_QUIET_MINUTES : QUIET_MINUTES;
+    await store.touchTarget(target.id, "ok", null, list || candidates.length > 0 ? HOT_MINUTES : quiet);
     // Only runs worth reading are kept; thousands of quiet boards per run would fill the free tier.
     if (result.insertedIds.length > 0) {
       await store.recordRun({
