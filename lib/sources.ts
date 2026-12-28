@@ -651,6 +651,38 @@ export async function fetchRippleMatch(): Promise<Listing[]> {
   return items;
 }
 
+type JobrightJob = { id?: string; title?: string; company?: string; location?: string; postedDate?: number };
+
+// Jobright's public intern pages (no sign-in) carry their 50 newest US postings in the
+// page's __NEXT_DATA__ JSON. Links go to Jobright's page for the job.
+export function parseJobrightPage(html: string): Listing[] {
+  const raw = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  if (!raw) throw new Error("jobright page has no __NEXT_DATA__");
+  const jobs = (JSON.parse(raw) as { props?: { pageProps?: { initialJobs?: JobrightJob[] } } }).props?.pageProps?.initialJobs ?? [];
+  return jobs.flatMap((job): Listing[] => {
+    const title = job.title?.replace(/\s+/g, " ").trim();
+    if (!job.id || !title || !job.company) return [];
+    return [{
+      id: job.id,
+      title,
+      company_name: job.company.trim(),
+      url: `https://jobright.ai/jobs/info/${job.id}`,
+      locations: job.location ? [job.location] : [],
+      date_posted: job.postedDate ? Math.floor(job.postedDate / 1000) : undefined,
+      active: true,
+    }];
+  });
+}
+
+export async function fetchJobright(): Promise<Listing[]> {
+  const items: Listing[] = [];
+  for (const [i, page] of ["swe", "ml_ai"].entries()) {
+    if (i > 0) await sleep(jitteredMs(1500, 0.3));
+    items.push(...parseJobrightPage(await fetchText(`https://jobright.ai/minisites-jobs/intern/us/${page}`, { headers: { accept: "text/html" } })));
+  }
+  return items;
+}
+
 type ListFeed = {
   company: string;
   url?: string;
@@ -696,6 +728,12 @@ export const LIST_FEEDS: Record<string, ListFeed> = {
     url: "https://raw.githubusercontent.com/jobbie-bot/Summer-2027-Tech-Internships/main/README.md",
     keep: () => true,
     parse: (body) => parseMarkdownListings(body),
+  },
+  // Its intern pages also carry student researcher and PhD residency roles; titles must say intern.
+  jobright: {
+    company: "Jobright",
+    keep: (item) => isCandidateTitle(item.title ?? ""),
+    fetch: fetchJobright,
   },
   ripplematch: {
     company: "RippleMatch",

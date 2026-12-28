@@ -9,7 +9,7 @@ import { parseCsv } from "../lib/csv";
 import { csrfFromJar, parseCurlOutput, retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
-import { boardFromUrl, fetchWorkable, parseCsvListings, parseLinkedinCards, parseMarkdownListings, parseRippleMatchJobs, parseYcJobsPage, ycPostedAt } from "../lib/sources";
+import { boardFromUrl, fetchWorkable, parseCsvListings, parseJobrightPage, parseLinkedinCards, parseMarkdownListings, parseRippleMatchJobs, parseYcJobsPage, ycPostedAt } from "../lib/sources";
 import { boardFromCrawlLine, boardsFromDirectory, boardsFromHnComment, boardsFromYc } from "../lib/discover";
 import { importTargets, seedStarter } from "../lib/seed";
 import { normalizeTarget } from "../lib/targets";
@@ -841,4 +841,21 @@ test("the same opening listed by two sources in different words is one opening",
     [job("Stripe", "Software Engineer Intern", "list:simplify"), job("Plaid", "Software Engineer Intern", "list:zshah")],
   ];
   for (const [a, b] of different) assert.ok(!sameOpening(a, b), `${a.company} ${a.title} / ${b.company} ${b.title}`);
+});
+
+test("Jobright pages give their jobs from __NEXT_DATA__", () => {
+  const data = { props: { pageProps: { initialJobs: [
+    { id: "6b32e1b4", title: "Intern-Cyber Security   -   161529", company: "St. Luke's Health System", location: "Boise, ID", postedDate: 1798467892000 },
+    { id: "x", title: "", company: "Nobody" },
+  ] } } };
+  const html = `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></html>`;
+  assert.deepEqual(parseJobrightPage(html), [{
+    id: "6b32e1b4",
+    title: "Intern-Cyber Security - 161529",
+    company_name: "St. Luke's Health System",
+    url: "https://jobright.ai/jobs/info/6b32e1b4",
+    locations: ["Boise, ID"],
+    date_posted: 1798467892,
+    active: true,
+  }]);
 });
