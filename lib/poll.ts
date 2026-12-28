@@ -2,6 +2,7 @@ import { evaluateJobs, isCandidateTitle } from "./classify";
 import { notifyDiscord } from "./discord";
 import { envInt, jitteredMs, sleep } from "./jitter";
 import { SourceError } from "./http";
+import { sameOpening } from "./canonicalize";
 import { fetchList, fetchTargetJobs, LIST_FEEDS, type RemoteJob, toDrafts } from "./sources";
 import { llmProviders } from "./llm";
 import { getStore } from "./store";
@@ -16,6 +17,8 @@ export type PollSummary = {
   discovered: number;
   classified: number;
   alerted: number;
+  // Matches not sent because an alert went out for the same opening from another source.
+  repeats: string[];
   errors: { targetId: string; error: string }[];
   workday: { polled: number; failed: string[] };
 };
@@ -165,6 +168,7 @@ async function runPoll(opts: { targetId?: string; force?: boolean }): Promise<Po
     discovered: 0,
     classified: 0,
     alerted: 0,
+    repeats: [],
     errors: [],
     workday: { polled: 0, failed: [] },
   };
@@ -224,7 +228,15 @@ async function runPoll(opts: { targetId?: string; force?: boolean }): Promise<Po
         (job) => providers.length === 0 || job.classifyModel !== "rules" || Date.now() - Date.parse(job.firstSeenAt) > holdMs,
       );
       if (matches.length > 0) {
-        summary.alerted = await notifyDiscord(matches);
+        const earlier: { company: string; title: string; targetId: string | null }[] = await store.listRecentAlerts(30);
+        const fresh = matches.filter((job) => {
+          const repeat = earlier.some((prev) => sameOpening(prev, job));
+          if (repeat) summary.repeats.push(`${job.company}: ${job.title}`);
+          else earlier.push(job);
+          return !repeat;
+        });
+        if (fresh.length > 0) summary.alerted = await notifyDiscord(fresh);
+        // Repeats are marked too, so they are not considered again; they stay on the Jobs page.
         await store.markAlerted(matches.map((job) => job.id));
       }
     } catch (err) {

@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { canonicalJobUrl, companyKey, dedupeKey, postingKey, titleCacheKey } from "../lib/canonicalize";
+import { canonicalJobUrl, companyKey, dedupeKey, postingKey, sameOpening, titleCacheKey } from "../lib/canonicalize";
 import { evaluate, evaluateJobs, withRules, isCandidateTitle, ruleClassify, ruleDegree, ruleSeason, ruleUs } from "../lib/classify";
 import { parseCsv } from "../lib/csv";
 import { csrfFromJar, parseCurlOutput, retryStats } from "../lib/http";
@@ -815,4 +815,29 @@ test("RippleMatch keeps its own postings and names the job type in the title", (
   assert.deepEqual(items.map((item) => item.title), ["2027 Software Engineering Intern - CCE (BS + MS)", "Technology Summer Fintern Intern", "Software Development Engineer Co-op"]);
   assert.equal(items[0].url, "https://app.ripplematch.com/v2/public/job/5a1fd4c9");
   assert.equal(items[0].date_posted, Math.floor(Date.parse("2026-12-03T15:29:05.258Z") / 1000));
+});
+
+test("the same opening listed by two sources in different words is one opening", () => {
+  const job = (company: string, title: string, targetId: string) => ({ company, title, targetId });
+  const same: [ReturnType<typeof job>, ReturnType<typeof job>][] = [
+    [job("Lam Research", "Computational Software Engineer Intern", "eightfold:lam"), job("Lam Research", "Computational Software Engineering Intern", "list:simplify")],
+    [job("Hidden Level", "Embedded Software Engineer Intern", "list:simplify"), job("Hidden Level", "Embedded Software Engineering Intern - Summer 2027", "list:zshah")],
+    [job("Evolve Technology", "Applied Scientist Intern - CV & Sensor Fusion", "list:vansh"), job("Evolv Technologies Inc", "Applied Scientist Intern, CV & Sensor Fusion (Summer 27')", "workable:workable")],
+    [job("Fannie Mae", "Enterprise - Cybersecurity Program - Intern", "workday:fanniemae"), job("Fannie Mae", "Cybersecurity Program Intern, Enterprise", "list:simplify")],
+    [job("sephora.com", "eCommerce Engineering Intern", "list:jobbie"), job("Sephora", "Ecommerce Engineer Intern", "list:simplify")],
+    [job("CLEAR - Corporate", "Conversational AI & Member Experience Intern", "greenhouse:clear"), job("CLEAR", "Conversational AI & Member Experience Intern", "list:simplify")],
+  ];
+  for (const [a, b] of same) assert.ok(sameOpening(a, b), `${a.title} / ${b.title}`);
+  const different: [ReturnType<typeof job>, ReturnType<typeof job>][] = [
+    // Summer and Fall are different openings.
+    [job("Acme", "Software Engineer Intern - Summer 2027", "list:simplify"), job("Acme", "Software Engineer Intern - Fall 2027", "list:zshah")],
+    // One extra word is a different role.
+    [job("Lockheed Martin", "Software Engineer Intern, Simulation", "list:simplify"), job("Lockheed Martin", "Software Engineer Intern", "list:zshah")],
+    // One source posting a title twice (per city) keeps both.
+    [job("Amazon", "Software Development Engineer Intern", "amazon:amazon"), job("Amazon", "Software Development Engineer Intern", "amazon:amazon")],
+    // Different companies, and a short first word one letter apart.
+    [job("Meta", "Software Engineer Intern", "list:simplify"), job("Beta", "Software Engineer Intern", "list:zshah")],
+    [job("Stripe", "Software Engineer Intern", "list:simplify"), job("Plaid", "Software Engineer Intern", "list:zshah")],
+  ];
+  for (const [a, b] of different) assert.ok(!sameOpening(a, b), `${a.company} ${a.title} / ${b.company} ${b.title}`);
 });

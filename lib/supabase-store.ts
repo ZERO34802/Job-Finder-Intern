@@ -585,6 +585,23 @@ export function createSupabaseStore(): Store {
       fail(error);
       return ((data ?? []) as JobRow[]).map(mapJob);
     },
+    async listRecentAlerts(days) {
+      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const rows: { id: string; company: string; title: string; target_id: string | null }[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db
+          .from("jobs")
+          .select("id, company, title, target_id")
+          .eq("match", 1)
+          .gte("alerted_at", since)
+          .order("id")
+          .range(from, from + 999);
+        fail(error);
+        rows.push(...(data ?? []));
+        if ((data ?? []).length < 1000) break;
+      }
+      return rows.map((row) => ({ id: row.id, company: row.company, title: row.title, targetId: row.target_id }));
+    },
     async markAlerted(ids) {
       if (ids.length === 0) return;
       const { error } = await db.from("jobs").update({ alerted_at: new Date().toISOString() }).in("id", ids);

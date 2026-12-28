@@ -239,6 +239,8 @@ export interface Store {
   putLocations(rows: LocationVerdict[]): Promise<void>;
   listUnalertedMatches(opts: { sinceHours: number; limit: number }): Promise<Job[]>;
   markAlerted(ids: string[]): Promise<void>;
+  // Matches alerted in the last `days` days, to hold back repeats of the same opening.
+  listRecentAlerts(days: number): Promise<Pick<Job, "id" | "company" | "title" | "targetId">[]>;
   // Stored job ids for these links, matched by canonical URL or posting id; keyed by the link as given.
   findJobIds(urls: string[]): Promise<Map<string, string>>;
   // Stores jobs that no board has listed; they never alert. Returns each one's id, keyed by its url as given.

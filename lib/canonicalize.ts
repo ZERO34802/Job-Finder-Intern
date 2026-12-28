@@ -95,3 +95,70 @@ export function dedupeKey(company: string, title: string, location: string | nul
   const material = [companyKey(company), titleCacheKey(title), titleCacheKey(location ?? "")].join("|");
   return createHash("sha256").update(material).digest("hex").slice(0, 24);
 }
+
+// Two sources often list one opening in different words: "Software Engineering Intern" on a
+// list, "Software Engineer Intern - Summer 2027" on the company's board. Those are the same
+// opening when the company matches and the titles have the same words in any order, leaving
+// out years, seasons, intern words and small words. Jobs from one source are never matched:
+// a company posts one title many times, once per city or team. A Summer and a Fall posting
+// never match.
+const COMPANY_FILLER = new Set(["inc", "corp", "corporation", "llc", "ltd", "co", "company", "technologies", "technology", "group", "job", "board", "campus", "recruiting", "the", "com"]);
+const TITLE_FILLER = new Set([
+  "summer", "fall", "winter", "spring", "intern", "interns", "internship", "internships", "coop",
+  "the", "a", "an", "of", "and", "for", "in", "to", "program", "s",
+]);
+const SEASONS = ["summer", "fall", "winter", "spring"];
+
+function words(text: string): string[] {
+  return text.toLowerCase().replace(/co-op/g, "coop").match(/[a-z0-9]+/g) ?? [];
+}
+
+function companyWords(company: string): string[] {
+  return words(company).filter((word) => !COMPANY_FILLER.has(word));
+}
+
+function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+// "Ambiq" and "Ambiq Micro, Inc." match (one is the start of the other), and so do
+// "Evolv" and "Evolve" (a long first word one letter apart).
+export function sameCompany(a: string, b: string): boolean {
+  const [short, long] = [companyWords(a), companyWords(b)].sort((x, y) => x.length - y.length);
+  if (short.length === 0) return false;
+  if (short.every((word, i) => word === long[i])) return true;
+  return (
+    short.length === long.length &&
+    short[0].length >= 5 &&
+    long[0].length >= 5 &&
+    oneEditApart(short[0], long[0]) &&
+    short.slice(1).every((word, i) => word === long[i + 1])
+  );
+}
+
+function titleWords(title: string): string {
+  const kept = words(title)
+    .filter((word) => !TITLE_FILLER.has(word) && !/^(20)?\d{2}$/.test(word))
+    .map((word) => (word === "engineering" ? "engineer" : word));
+  return [...new Set(kept)].sort().join(" ");
+}
+
+function season(title: string): string | null {
+  const found = words(title).find((word) => SEASONS.includes(word));
+  return found ?? null;
+}
+
+type Opening = { company: string; title: string; targetId: string | null };
+
+export function sameOpening(a: Opening, b: Opening): boolean {
+  if (a.targetId && a.targetId === b.targetId) return false;
+  const words = titleWords(a.title);
+  if (!words || words !== titleWords(b.title)) return false;
+  const [sa, sb] = [season(a.title), season(b.title)];
+  if (sa && sb && sa !== sb) return false;
+  return sameCompany(a.company, b.company);
+}

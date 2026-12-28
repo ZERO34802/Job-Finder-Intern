@@ -603,6 +603,13 @@ export function createSqliteStore(file = sqlitePath()): Store {
         .all(since, limit) as JobRow[];
       return rows.map(mapJob);
     },
+    async listRecentAlerts(days) {
+      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const rows = db
+        .prepare("SELECT id, company, title, target_id FROM jobs WHERE match = 1 AND alerted_at >= ?")
+        .all(since) as { id: string; company: string; title: string; target_id: string | null }[];
+      return rows.map((row) => ({ id: row.id, company: row.company, title: row.title, targetId: row.target_id }));
+    },
     async markAlerted(ids) {
       if (ids.length === 0) return;
       const now = new Date().toISOString();

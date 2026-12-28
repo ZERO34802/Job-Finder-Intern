@@ -70,6 +70,7 @@ async function main(): Promise<void> {
     if (process.env.GITHUB_ACTIONS && retryStats.size > 0) console.log(`::notice title=Retries::${JSON.stringify(Object.fromEntries(retryStats))}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Workday client::${workdayClient}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Workday failures::${JSON.stringify(summary.workday)}`);
+    if (process.env.GITHUB_ACTIONS && summary.repeats.length > 0) console.log(`::notice title=Repeat alerts held back::${JSON.stringify(summary.repeats)}`);
   };
 
   // STORE=mirror: poll against the local file (getStore falls back to SQLite), synced
