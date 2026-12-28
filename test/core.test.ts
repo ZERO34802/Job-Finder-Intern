@@ -9,7 +9,7 @@ import { parseCsv } from "../lib/csv";
 import { csrfFromJar, parseCurlOutput, retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
-import { boardFromUrl, fetchWorkable, parseCsvListings, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
+import { boardFromUrl, fetchWorkable, parseCsvListings, parseLinkedinCards, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
 import { boardFromCrawlLine, boardsFromDirectory, boardsFromHnComment, boardsFromYc } from "../lib/discover";
 import { importTargets, seedStarter } from "../lib/seed";
 import { normalizeTarget } from "../lib/targets";
@@ -776,4 +776,31 @@ test("the CSRF token is read from curl's cookie jar", () => {
   const jar = "# Netscape HTTP Cookie File\n#HttpOnly_.myworkdayjobs.com\tTRUE\t/\tTRUE\t0\tPLAY_SESSION\tabc\nkla.wd1.myworkdayjobs.com\tFALSE\t/\tTRUE\t0\tCALYPSO_CSRF_TOKEN\ttok-123\n";
   assert.equal(csrfFromJar(jar), "tok-123");
   assert.equal(csrfFromJar("# Netscape HTTP Cookie File\n"), null);
+});
+
+test("LinkedIn search cards give id, title, company, location and date", () => {
+  const card = (id: string, company: string) => `<li>
+    <div class="base-card" data-entity-urn="urn:li:jobPosting:${id}">
+      <h3 class="base-search-card__title">
+        AI/ML Intern &amp; Data, Summer 2027
+      </h3>
+      <h4 class="base-search-card__subtitle">${company}</h4>
+      <span class="job-search-card__location">
+        San Jose, CA
+      </span>
+      <time class="job-search-card__listdate" datetime="2026-12-27">1 day ago</time>
+    </div></li>`;
+  const html = card("4465189581", `<a class="hidden-nested-link" href="https://www.linkedin.com/company/veeam">\n Veeam Software\n</a>`) + card("42", "Plain Co") + "<li><div>no job here</div></li>";
+  const items = parseLinkedinCards(html);
+  assert.equal(items.length, 2);
+  assert.deepEqual(items[0], {
+    id: "4465189581",
+    title: "AI/ML Intern & Data, Summer 2027",
+    company_name: "Veeam Software",
+    url: "https://www.linkedin.com/jobs/view/4465189581",
+    locations: ["San Jose, CA"],
+    date_posted: Date.parse("2026-12-27") / 1000,
+    active: true,
+  });
+  assert.equal(items[1].company_name, "Plain Co");
 });

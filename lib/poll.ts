@@ -116,7 +116,8 @@ async function pollOne(store: Store, target: Target, summary: PollSummary, found
     summary.candidates += candidates.length;
     summary.jobsNew += result.insertedIds.length;
     const quiet = target.ats === "yc" ? YC_QUIET_MINUTES : QUIET_MINUTES;
-    await store.touchTarget(target.id, "ok", null, list || candidates.length > 0 ? HOT_MINUTES : quiet);
+    const every = list ? (LIST_FEEDS[target.boardToken ?? ""]?.everyMinutes ?? HOT_MINUTES) : candidates.length > 0 ? HOT_MINUTES : quiet;
+    await store.touchTarget(target.id, "ok", null, every);
     // Only runs worth reading are kept; thousands of quiet boards per run would fill the free tier.
     if (result.insertedIds.length > 0) {
       await store.recordRun({

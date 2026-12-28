@@ -2,6 +2,7 @@ import type { Ats, JobDraft, Target, TargetInput } from "./types";
 import { parseCsv } from "./csv";
 import { fetchJson, fetchText, SourceError } from "./http";
 import { jitteredMs, sleep } from "./jitter";
+import { isCandidateTitle } from "./classify";
 
 export type RemoteJob = {
   externalId: string;
@@ -535,11 +536,86 @@ export function parseCsvListings(csv: string): Listing[] {
   });
 }
 
+// LinkedIn's public job search, the one its job pages load more results from; no sign-in.
+// Internship job type, US, posted in the last 24 hours, newest first, 10 cards a page.
+const LINKEDIN_SEARCHES = ["software engineer intern", "machine learning intern", "data science intern", "data engineer intern"];
+const LINKEDIN_PAGES = 10;
+
+function cardText(fragment: string | undefined): string {
+  return (fragment ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parseLinkedinCards(html: string): Listing[] {
+  return html.split("<li").slice(1).flatMap((card): Listing[] => {
+    const id = card.match(/urn:li:jobPosting:(\d+)/)?.[1];
+    const title = cardText(card.match(/base-search-card__title">([\s\S]*?)<\/h3>/)?.[1]);
+    const company = cardText(card.match(/base-search-card__subtitle">([\s\S]*?)<\/h4>/)?.[1]);
+    const location = cardText(card.match(/job-search-card__location">([\s\S]*?)<\/span>/)?.[1]);
+    const posted = Date.parse(card.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})"/)?.[1] ?? "");
+    if (!id || !title || !company) return [];
+    return [{
+      id,
+      title,
+      company_name: company,
+      url: `https://www.linkedin.com/jobs/view/${id}`,
+      locations: location ? [location] : [],
+      date_posted: Number.isFinite(posted) ? Math.floor(posted / 1000) : undefined,
+      active: true,
+    }];
+  });
+}
+
+export async function fetchLinkedin(): Promise<Listing[]> {
+  const items = new Map<string, Listing>();
+  let refused: unknown = null;
+  for (const [i, keywords] of LINKEDIN_SEARCHES.entries()) {
+    for (let page = 0; page < LINKEDIN_PAGES; page++) {
+      if (i > 0 || page > 0) await sleep(jitteredMs(4000, 0.3));
+      const params = new URLSearchParams({
+        keywords,
+        location: "United States",
+        f_JT: "I",
+        f_TPR: "r86400",
+        sortBy: "DD",
+        start: String(page * 10),
+      });
+      let cards: Listing[];
+      try {
+        cards = parseLinkedinCards(
+          await fetchText(`https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${params}`, { headers: { accept: "text/html" } }),
+        );
+      } catch (err) {
+        // LinkedIn refuses bursts with 429. The pages read so far are kept and the next
+        // search is tried; a run that got nothing at all counts as a failure.
+        if (!(err instanceof SourceError && (err.status === 429 || err.status === 503))) throw err;
+        refused = err;
+        break;
+      }
+      for (const card of cards) items.set(card.id!, card);
+      if (cards.length < 10) break;
+    }
+  }
+  if (items.size === 0 && refused) throw refused;
+  return [...items.values()];
+}
+
 type ListFeed = {
   company: string;
-  url: string;
+  url?: string;
   keep: (item: Listing) => boolean;
   parse?: (body: string) => Listing[];
+  // A feed read through several requests rather than one file.
+  fetch?: () => Promise<Listing[]>;
+  // How often the feed is read; lists default to every run.
+  everyMinutes?: number;
 };
 
 // Community lists of open internships. SimplifyJobs and vanshb03 publish the same
@@ -576,6 +652,14 @@ export const LIST_FEEDS: Record<string, ListFeed> = {
     url: "https://raw.githubusercontent.com/jobbie-bot/Summer-2027-Tech-Internships/main/README.md",
     keep: () => true,
     parse: (body) => parseMarkdownListings(body),
+  },
+  // Every 50 minutes, so once an hour on the 30-minute runs; LinkedIn refuses frequent bursts.
+  // Its internship filter lets some full-time roles through, so titles must say intern.
+  linkedin: {
+    company: "LinkedIn search",
+    keep: (item) => isCandidateTitle(item.title ?? ""),
+    fetch: fetchLinkedin,
+    everyMinutes: 50,
   },
 };
 
@@ -627,7 +711,8 @@ export function boardFromUrl(company: string, raw: string): TargetInput | null {
 export async function fetchList(feed: string): Promise<ListResult> {
   const config = LIST_FEEDS[feed];
   if (!config) throw new Error(`unknown list feed ${feed}`);
-  const items = config.parse ? config.parse(await fetchText(config.url)) : await fetchJson<Listing[]>(config.url);
+  const url = config.url ?? "";
+  const items = config.fetch ? await config.fetch() : config.parse ? config.parse(await fetchText(url)) : await fetchJson<Listing[]>(url);
   if (!Array.isArray(items)) throw new Error(`${feed} list is not an array`);
   const jobs: RemoteJob[] = [];
   const boards = new Map<string, TargetInput>();
