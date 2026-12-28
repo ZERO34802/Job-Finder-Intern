@@ -9,7 +9,7 @@ import { parseCsv } from "../lib/csv";
 import { csrfFromJar, parseCurlOutput, retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
-import { boardFromUrl, fetchWorkable, parseCsvListings, parseLinkedinCards, parseMarkdownListings, parseYcJobsPage, ycPostedAt } from "../lib/sources";
+import { boardFromUrl, fetchWorkable, parseCsvListings, parseLinkedinCards, parseMarkdownListings, parseRippleMatchJobs, parseYcJobsPage, ycPostedAt } from "../lib/sources";
 import { boardFromCrawlLine, boardsFromDirectory, boardsFromHnComment, boardsFromYc } from "../lib/discover";
 import { importTargets, seedStarter } from "../lib/seed";
 import { normalizeTarget } from "../lib/targets";
@@ -803,4 +803,16 @@ test("LinkedIn search cards give id, title, company, location and date", () => {
     active: true,
   });
   assert.equal(items[1].company_name, "Plain Co");
+});
+
+test("RippleMatch keeps its own postings and names the job type in the title", () => {
+  const items = parseRippleMatchJobs([
+    { id: "5a1fd4c9", sourceType: "rm", companyName: "Reddit", roleName: "2027 Software Engineering Intern - CCE (BS + MS)", locations: ["San Francisco, CA, USA"], jobType: "Internship", postedDate: "2026-12-03T15:29:05.258702" },
+    { id: "a1", sourceType: "rm", companyName: "Apex Fintech Solutions", roleName: "Technology Summer Fintern", locations: [], jobType: "Internship" },
+    { id: "b2", sourceType: "rm", companyName: "Acme", roleName: "Software Development Engineer", locations: [], jobType: "Co-op" },
+    { id: "c3", sourceType: "external", companyName: "NVIDIA", roleName: "Engineer Intern", locations: [], jobType: "Internship" },
+  ]);
+  assert.deepEqual(items.map((item) => item.title), ["2027 Software Engineering Intern - CCE (BS + MS)", "Technology Summer Fintern Intern", "Software Development Engineer Co-op"]);
+  assert.equal(items[0].url, "https://app.ripplematch.com/v2/public/job/5a1fd4c9");
+  assert.equal(items[0].date_posted, Math.floor(Date.parse("2026-12-03T15:29:05.258Z") / 1000));
 });

@@ -607,6 +607,50 @@ export async function fetchLinkedin(): Promise<Listing[]> {
   return [...items.values()];
 }
 
+type RippleMatchJob = {
+  id?: string;
+  sourceType?: string;
+  companyName?: string;
+  roleName?: string;
+  locations?: string[];
+  jobType?: string;
+  postedDate?: string;
+};
+
+// RippleMatch's public job search (no sign-in). Some companies, such as Reddit, post their
+// internships only here. "external" jobs are copies from other job sites, so only
+// RippleMatch's own postings are kept. Its job type is trusted over the title, so a title
+// without an intern word ("Technology Summer Fintern") gets " Intern" or " Co-op" added.
+export function parseRippleMatchJobs(jobs: RippleMatchJob[]): Listing[] {
+  return jobs.flatMap((job): Listing[] => {
+    if (job.sourceType !== "rm" || !job.id || !job.roleName || !job.companyName) return [];
+    const title = job.roleName.trim();
+    const posted = Date.parse(`${job.postedDate ?? ""}Z`);
+    return [{
+      id: job.id,
+      title: isCandidateTitle(title) ? title : `${title} ${job.jobType === "Co-op" ? "Co-op" : "Intern"}`,
+      company_name: job.companyName.trim(),
+      url: `https://app.ripplematch.com/v2/public/job/${job.id}`,
+      locations: job.locations ?? [],
+      date_posted: Number.isFinite(posted) ? Math.floor(posted / 1000) : undefined,
+      active: true,
+    }];
+  });
+}
+
+export async function fetchRippleMatch(): Promise<Listing[]> {
+  const items: Listing[] = [];
+  for (let page = 1; page <= 20; page++) {
+    if (page > 1) await sleep(jitteredMs(1500, 0.3));
+    const data = await fetchJson<{ jobs?: RippleMatchJob[]; pagination?: { has_next?: boolean } }>(
+      `https://app.ripplematch.com/api/public/jobs/unified?page=${page}&per_page=100&job_type=Internship&job_type=Co-op`,
+    );
+    items.push(...parseRippleMatchJobs(data.jobs ?? []));
+    if (!data.pagination?.has_next) break;
+  }
+  return items;
+}
+
 type ListFeed = {
   company: string;
   url?: string;
@@ -652,6 +696,11 @@ export const LIST_FEEDS: Record<string, ListFeed> = {
     url: "https://raw.githubusercontent.com/jobbie-bot/Summer-2027-Tech-Internships/main/README.md",
     keep: () => true,
     parse: (body) => parseMarkdownListings(body),
+  },
+  ripplematch: {
+    company: "RippleMatch",
+    keep: () => true,
+    fetch: fetchRippleMatch,
   },
   // Every 50 minutes, so once an hour on the 30-minute runs; LinkedIn refuses frequent bursts.
   // Its internship filter lets some full-time roles through, so titles must say intern.

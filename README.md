@@ -33,6 +33,7 @@ cron-job.org (every 30 min) ──▶ GitHub Actions: npm run poll
 | speedyapply list | README tables from `speedyapply/2027-SWE-College-Jobs` | |
 | zshah101 list | `data/internships.csv` from `zshah101/Automated-List-Of-Summer-2027-and-Fall-2026-Tech-Internships` | Summer 2027 and season-not-stated rows |
 | jobbie list | README table from `jobbie-bot/Summer-2027-Tech-Internships` | |
+| RippleMatch | public search `app.ripplematch.com/api/public/jobs/unified`, internships and co-ops | RippleMatch's own postings only; some companies (Reddit) post internships only here |
 | LinkedIn search | public guest search `linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search`: software engineer, machine learning, data science and data engineer interns, US, internship type, last 24 hours, 10 pages each | about once an hour; intern titles only; links to the LinkedIn job page |
 
 Every board link inside the lists is added as a board, which is how the board list grows. Each Monday, `npm run discover` also adds boards from zshah101's company directory, every active hiring Y Combinator company (yc-oss dataset), Hacker News "Who is hiring?" threads and Common Crawl. The Coverage page shows what is checked, what is failing, and which source found recent matches. Only public endpoints are used: no logins, no Indeed or Handshake; LinkedIn only through its public, signed-out job search. A board that answers 404 or 422 is switched off. Boards with intern postings are polled every run, quiet ones every 2 hours.
