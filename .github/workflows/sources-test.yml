@@ -1,0 +1,29 @@
+name: Sources test (one-off diagnostic)
+
+# Runs once when the test is pushed; separate from the poller and its database.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sources-test/**"
+      - ".github/workflows/sources-test.yml"
+
+concurrency:
+  group: sources-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install python-jobspy requests
+      - name: Test
+        run: python scripts/sources-test/test.py
