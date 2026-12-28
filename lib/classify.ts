@@ -16,7 +16,7 @@ import { askJson, llmProviders, type LlmProvider } from "./llm";
 
 type TitleVerdict = Omit<Classification, "cacheKey" | "title">;
 
-const INTERN_RE = /\b(intern|internship|interns|co-op|coop|co op)\b/i;
+const INTERN_RE = /\b(intern|internship|internships|interns|co-op|coop|co op)\b/i;
 const NEW_GRAD_RE = /\b(new grad|new graduate|university graduate|early career)\b/i;
 
 const FAMILIES: Array<[RegExp, RoleFamily]> = [

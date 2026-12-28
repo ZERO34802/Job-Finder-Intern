@@ -147,6 +147,7 @@ test("sqlite dedupes the same role across urls and caches a classification", asy
 test("only intern titles are kept as candidates", () => {
   assert.equal(isCandidateTitle("Software Engineer Intern, Summer 2027"), true);
   assert.equal(isCandidateTitle("Machine Learning Co-op"), true);
+  assert.equal(isCandidateTitle("Software Development Engineer Internships, St. Louis, MO"), true);
   assert.equal(isCandidateTitle("Internal Tools Engineer"), false);
   assert.equal(isCandidateTitle("Senior Software Engineer"), false);
 });
