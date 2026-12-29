@@ -9,7 +9,7 @@ import { parseCsv } from "../lib/csv";
 import { csrfFromJar, parseCurlOutput, retryStats } from "../lib/http";
 import { jitteredMs } from "../lib/jitter";
 import { buildLanes } from "../lib/poll";
-import { boardFromUrl, fetchWorkable, parseCsvListings, parseJobrightPage, parseLinkedinCards, parseMarkdownListings, parseRippleMatchJobs, parseYcJobsPage, ycPostedAt } from "../lib/sources";
+import { boardFromUrl, fetchWorkable, parseCsvListings, parseBuiltinCards, parseJobrightPage, parseLinkedinCards, parseMarkdownListings, parseRippleMatchJobs, parseYcJobsPage, ycPostedAt } from "../lib/sources";
 import { boardFromCrawlLine, boardsFromDirectory, boardsFromHnComment, boardsFromYc } from "../lib/discover";
 import { importTargets, seedStarter } from "../lib/seed";
 import { normalizeTarget } from "../lib/targets";
@@ -858,4 +858,26 @@ test("Jobright pages give their jobs from __NEXT_DATA__", () => {
     date_posted: 1798467892,
     active: true,
   }]);
+});
+
+test("Built In cards give id, title, company, location and age", () => {
+  const now = Date.parse("2026-12-29T01:00:00Z");
+  const card = (id: string, age: string) => `<div data-id="job-card" x-data="jobTracking">
+    <a href="/company/centerfield" data-id="company-title" class="x"><span>Centerfield &amp; Co</span></a>
+    <h2><a href="/job/software-engineer-intern-6-month/${id}" target="_blank" data-id="job-card-title" class="t">Software Engineer Intern &#x2013; (6-Month)</a></h2>
+    <span class="fs-xs"><i class="fa-regular fa-clock"></i>${age}</span>
+    <i class="fa-regular fa-location-dot fs-xs"></i></div> <div><span class="font-barlow text-gray-04">Los Angeles, CA, USA</span></div>
+  </div>`;
+  const items = parseBuiltinCards(card("13816812", "8 Days Ago") + card("2", "Yesterday") + card("3", "Reposted 6 Days Ago"), now);
+  assert.deepEqual(items[0], {
+    id: "13816812",
+    title: "Software Engineer Intern – (6-Month)",
+    company_name: "Centerfield & Co",
+    url: "https://builtin.com/job/software-engineer-intern-6-month/13816812",
+    locations: ["Los Angeles, CA, USA"],
+    date_posted: (now - 8 * 86_400_000) / 1000,
+    active: true,
+  });
+  assert.equal(items[1].date_posted, (now - 86_400_000) / 1000);
+  assert.equal(items[2].date_posted, (now - 6 * 86_400_000) / 1000);
 });

@@ -544,8 +544,9 @@ const LINKEDIN_PAGES = 10;
 function cardText(fragment: string | undefined): string {
   return (fragment ?? "")
     .replace(/<[^>]+>/g, " ")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
     .replace(/&amp;/g, "&")
-    .replace(/&#39;|&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -683,6 +684,46 @@ export async function fetchJobright(): Promise<Listing[]> {
   return items;
 }
 
+// Built In's public job search, server-rendered, 25 cards a page. Only jobs updated in the
+// last 3 days are asked for; a card gives its age as text ("13 Minutes Ago", "Yesterday",
+// "Reposted 6 Days Ago").
+const BUILTIN_SEARCHES = ["software engineer intern", "machine learning intern", "data science intern", "data engineer intern"];
+
+export function parseBuiltinCards(html: string, now = Date.now()): Listing[] {
+  return html.split('data-id="job-card"').slice(1).flatMap((card): Listing[] => {
+    const link = card.match(/<a href="(\/job\/[^"]+\/(\d+))"[^>]*data-id="job-card-title"[^>]*>([\s\S]*?)<\/a>/);
+    const company = cardText(card.match(/data-id="company-title"[^>]*>([\s\S]*?)<\/a>/)?.[1]);
+    const location = cardText(card.match(/fa-location-dot[\s\S]*?<span[^>]*>([\s\S]*?)<\/span>/)?.[1]);
+    const age = card.match(/(\d+ (?:minute|hour|day|week|month)s? ago|yesterday)/i)?.[1];
+    const posted = age && /yesterday/i.test(age) ? new Date(now - 86_400_000).toISOString() : ycPostedAt(age, now);
+    const title = cardText(link?.[3]);
+    if (!link || !title || !company) return [];
+    return [{
+      id: link[2],
+      title,
+      company_name: company,
+      url: `https://builtin.com${link[1]}`,
+      locations: location ? [location] : [],
+      date_posted: posted ? Math.floor(Date.parse(posted) / 1000) : undefined,
+      active: true,
+    }];
+  });
+}
+
+export async function fetchBuiltin(): Promise<Listing[]> {
+  const items = new Map<string, Listing>();
+  for (const [i, search] of BUILTIN_SEARCHES.entries()) {
+    for (let page = 1; page <= 4; page++) {
+      if (i > 0 || page > 1) await sleep(jitteredMs(2000, 0.3));
+      const params = new URLSearchParams({ search, daysSinceUpdated: "3", page: String(page) });
+      const cards = parseBuiltinCards(await fetchText(`https://builtin.com/jobs?${params}`, { headers: { accept: "text/html" } }));
+      for (const card of cards) items.set(card.id!, card);
+      if (cards.length < 25) break;
+    }
+  }
+  return [...items.values()];
+}
+
 type ListFeed = {
   company: string;
   url?: string;
@@ -734,6 +775,11 @@ export const LIST_FEEDS: Record<string, ListFeed> = {
     company: "Jobright",
     keep: (item) => isCandidateTitle(item.title ?? ""),
     fetch: fetchJobright,
+  },
+  builtin: {
+    company: "Built In",
+    keep: (item) => isCandidateTitle(item.title ?? ""),
+    fetch: fetchBuiltin,
   },
   ripplematch: {
     company: "RippleMatch",

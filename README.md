@@ -34,6 +34,7 @@ cron-job.org (every 30 min) ──▶ GitHub Actions: npm run poll
 | zshah101 list | `data/internships.csv` from `zshah101/Automated-List-Of-Summer-2027-and-Fall-2026-Tech-Internships` | Summer 2027 and season-not-stated rows |
 | jobbie list | README table from `jobbie-bot/Summer-2027-Tech-Internships` | |
 | Jobright | public intern pages `jobright.ai/minisites-jobs/intern/us/swe` and `/ml_ai`, 50 newest each | intern titles only; links to the Jobright job page |
+| Built In | public search `builtin.com/jobs`: software engineer, machine learning, data science and data engineer interns updated in the last 3 days | intern titles only; links to the Built In job page |
 | RippleMatch | public search `app.ripplematch.com/api/public/jobs/unified`, internships and co-ops | RippleMatch's own postings only; some companies (Reddit) post internships only here |
 | LinkedIn search | public guest search `linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search`: software engineer, machine learning, data science and data engineer interns, US, internship type, last 24 hours, 10 pages each | about once an hour; intern titles only; links to the LinkedIn job page |
 
