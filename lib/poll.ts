@@ -60,8 +60,10 @@ function hostKey(target: Target): string {
 }
 
 // Boards with intern postings are checked every run; quiet ones every 2 hours.
-// 25 rather than 30 so a slightly early cron run still counts the board as due.
-const HOT_MINUTES = 25;
+// A board is read anywhere from the start to the end of a run, so the next run can come
+// round only 15-20 minutes later; 10 keeps it due every run, yet skips a run started
+// about 13 minutes after the last (GitHub's schedule and cron-job.org both start runs).
+const HOT_MINUTES = 10;
 const QUIET_MINUTES = 120;
 // YC refuses most requests from GitHub's runners, and few YC startups post internships,
 // so a YC company without intern postings is checked every 6 hours.

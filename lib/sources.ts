@@ -786,13 +786,14 @@ export const LIST_FEEDS: Record<string, ListFeed> = {
     keep: () => true,
     fetch: fetchRippleMatch,
   },
-  // Every 50 minutes, so once an hour on the 30-minute runs; LinkedIn refuses frequent bursts.
+  // Every 40 minutes, so every second 30-minute run (once an hour), even when the last read
+  // came late in its run; LinkedIn refuses frequent bursts.
   // Its internship filter lets some full-time roles through, so titles must say intern.
   linkedin: {
     company: "LinkedIn search",
     keep: (item) => isCandidateTitle(item.title ?? ""),
     fetch: fetchLinkedin,
-    everyMinutes: 50,
+    everyMinutes: 40,
   },
 };
 
